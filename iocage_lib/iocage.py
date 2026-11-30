@@ -1901,17 +1901,41 @@ class IOCage:
                 force=force, suppress_exception=ignore_exception
             )
 
-    def update_all(self, pkgs=False):
+    def update_all(self, pkgs=False, server=None, verify=True):
         """Runs update for all jails"""
         self._all = False
+        failed = []
         for jail in self.jails:
             self.jail = jail
-            self.update(pkgs)
+            try:
+                self.update(pkgs, server, verify)
+            except (Exception, SystemExit) as e:
+                # The command line logs the error before raising
+                # SystemExit.
+                if not isinstance(e, SystemExit):
+                    ioc_common.logit(
+                        {
+                            'level': 'ERROR',
+                            'message': f'{jail}: {e}'
+                        },
+                        _callback=self.callback,
+                        silent=self.silent
+                    )
+                failed.append(jail)
+
+        if failed:
+            ioc_common.logit(
+                {
+                    'level': 'EXCEPTION',
+                    'message': f'Failed to update: {", ".join(failed)}'
+                },
+                _callback=self.callback
+            )
 
     def update(self, pkgs=False, server=None, verify=True):
         """Updates a jail to the latest patchset."""
         if self._all:
-            self.update_all(pkgs)
+            self.update_all(pkgs, server, verify)
             return
 
         uuid, path = self.__check_jail_existence__()

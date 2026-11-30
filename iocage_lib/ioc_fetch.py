@@ -971,32 +971,48 @@ class IOCFetch:
                     silent=self.silent
                 )
 
+        # The fetch creates <workdir>/<sha256 of basedir>-install only when
+        # it found updates, and "freebsd-update install" exits with an error
+        # when that link is missing.
+        bdhash = hashlib.sha256(f'{mount_root}\n'.encode()).hexdigest()
+        install_link = f'{mount_root}/var/db/freebsd-update/{bdhash}-install'
+
         try:
-            fetch_install_cmd = [
-                fetch_name, "-b", mount_root, "-d",
-                f"{mount_root}/var/db/freebsd-update/", "-f",
-                f"{mount_root}/etc/freebsd-update.conf", "install"
-            ]
-            with iocage_lib.ioc_exec.IOCExec(
-                fetch_install_cmd,
-                f"{self.iocroot}/jails/{uuid}",
-                uuid=uuid,
-                unjailed=True,
-                callback=self.callback,
-                su_env=fetch_env
-            ) as _exec:
-                try:
-                    iocage_lib.ioc_common.consume_and_log(
-                        _exec, callback=self.callback)
-                except iocage_lib.ioc_exceptions.CommandFailed as e:
-                    iocage_lib.ioc_common.logit(
-                        {
-                            'level': 'EXCEPTION',
-                            'message': b''.join(e.message)
-                        },
-                        _callback=self.callback,
-                        silent=self.silent
-                    )
+            if not os.path.islink(install_link):
+                iocage_lib.ioc_common.logit(
+                    {
+                        'level': 'INFO',
+                        'message': 'No updates to install.'
+                    },
+                    _callback=self.callback,
+                    silent=self.silent
+                )
+            else:
+                fetch_install_cmd = [
+                    fetch_name, "-b", mount_root, "-d",
+                    f"{mount_root}/var/db/freebsd-update/", "-f",
+                    f"{mount_root}/etc/freebsd-update.conf", "install"
+                ]
+                with iocage_lib.ioc_exec.IOCExec(
+                    fetch_install_cmd,
+                    f"{self.iocroot}/jails/{uuid}",
+                    uuid=uuid,
+                    unjailed=True,
+                    callback=self.callback,
+                    su_env=fetch_env
+                ) as _exec:
+                    try:
+                        iocage_lib.ioc_common.consume_and_log(
+                            _exec, callback=self.callback)
+                    except iocage_lib.ioc_exceptions.CommandFailed as e:
+                        iocage_lib.ioc_common.logit(
+                            {
+                                'level': 'EXCEPTION',
+                                'message': b''.join(e.message)
+                            },
+                            _callback=self.callback,
+                            silent=self.silent
+                        )
 
         finally:
             su.Popen(['umount', f'{mount_root}/dev']).communicate()

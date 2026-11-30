@@ -943,6 +943,24 @@ class IOCFetch:
         else:
             fetch_name = f"{mount_root}/usr/sbin/freebsd-update"
 
+        def update_failed(command, e):
+            # freebsd-update reports its errors on standard output, which
+            # has already been logged: name what failed, then add whatever
+            # the command wrote to standard error.
+            stderr = b''.join(filter(None, e.message))
+            message = f'Failed to update {uuid if cli else self.release}:' \
+                f' freebsd-update {command} failed.'
+            if stderr.strip():
+                message += '\n' + stderr.decode(errors='replace').rstrip()
+            iocage_lib.ioc_common.logit(
+                {
+                    'level': 'EXCEPTION',
+                    'message': message
+                },
+                _callback=self.callback,
+                silent=self.silent
+            )
+
         fetch_cmd = [
             fetch_name, "-b", mount_root, "-d",
             f"{mount_root}/var/db/freebsd-update/", "-f",
@@ -962,14 +980,7 @@ class IOCFetch:
                     _exec, callback=self.callback)
             except iocage_lib.ioc_exceptions.CommandFailed as e:
                 su.Popen(['umount', f'{mount_root}/dev']).communicate()
-                iocage_lib.ioc_common.logit(
-                    {
-                        'level': 'EXCEPTION',
-                        'message': b''.join(e.message)
-                    },
-                    _callback=self.callback,
-                    silent=self.silent
-                )
+                update_failed('fetch', e)
 
         # The fetch creates <workdir>/<sha256 of basedir>-install only when
         # it found updates, and "freebsd-update install" exits with an error
@@ -1005,14 +1016,7 @@ class IOCFetch:
                         iocage_lib.ioc_common.consume_and_log(
                             _exec, callback=self.callback)
                     except iocage_lib.ioc_exceptions.CommandFailed as e:
-                        iocage_lib.ioc_common.logit(
-                            {
-                                'level': 'EXCEPTION',
-                                'message': b''.join(e.message)
-                            },
-                            _callback=self.callback,
-                            silent=self.silent
-                        )
+                        update_failed('install', e)
 
         finally:
             su.Popen(['umount', f'{mount_root}/dev']).communicate()

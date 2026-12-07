@@ -14,10 +14,8 @@ from iocage_lib.ioc_json import IOCJson
 
 
 def run_cli_script(arguments, script):
-    """Isolate CLI imports, which replace streams and signal handlers."""
+    """Isolate the process settings changed when the CLI runs."""
     setup = '''
-import locale
-import subprocess
 import sys
 
 from contextlib import ExitStack
@@ -26,13 +24,14 @@ from unittest.mock import patch
 import click
 
 from click.testing import CliRunner
+
+import iocage_cli
+
 arguments = sys.argv[1:]
 sys.argv = ['iocage', *arguments]
 with ExitStack() as stack:
-    stack.enter_context(patch.object(locale, 'setlocale'))
-    stack.enter_context(patch.object(subprocess, 'check_call'))
-    import iocage_cli
-with ExitStack() as stack:
+    stack.enter_context(patch.object(iocage_cli.locale, 'setlocale'))
+    stack.enter_context(patch.object(iocage_cli.su, 'check_call'))
     stack.enter_context(patch.object(iocage_cli, 'IOCLogger'))
     stack.enter_context(patch.object(iocage_cli.os, 'geteuid', return_value=0))
     check = stack.enter_context(patch('iocage_cli.ioc_check.IOCCheck'))

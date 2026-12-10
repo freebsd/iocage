@@ -18,7 +18,8 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - name: Run the jail lifecycle suite in a disposable FreeBSD VM
+      - name: Prepare a disposable FreeBSD VM
+        id: freebsd
         uses: vmactions/freebsd-vm@811efaaac0668df8bfb8308c3ec997b5ab50037b # v1.6.0
         with:
           release: ${{ matrix.release }}
@@ -40,14 +41,38 @@ jobs:
             truncate -s 20G /var/tmp/iocage-pool.img
             zpool create -O compression=lz4 pool /var/tmp/iocage-pool.img
             mount -t fdescfs fdesc /dev/fd
+      - name: Run the jail lifecycle suite
+        shell: freebsd {0}
+        run: |
+          set -eu
+          export PATH="/tmp/iocage-venv/bin:$PATH"
+          mkdir -p reports
+          python -m pytest tests/functional_tests -o addopts= -v -ra \
+            --ignore=tests/functional_tests/0097_upgrade_test.py \
+            --zpool=pool --release=${{ matrix.release }}-RELEASE --image \
+            --server=https://download.freebsd.org --junitxml=reports/functional.xml
+      - name: Run the jail upgrade tests
+        if: ${{ !cancelled() && steps.freebsd.outcome == 'success' }}
+        shell: freebsd {0}
+        run: |
+          set -eu
+          export PATH="/tmp/iocage-venv/bin:$PATH"
+          mkdir -p reports
+          python -m pytest tests/functional_tests/0097_upgrade_test.py -o addopts= -v -ra \
+            --zpool=pool --release=${{ matrix.release }}-RELEASE --nat --upgrade \
+            --server=https://download.freebsd.org --junitxml=reports/upgrade.xml
+          python - <<'PY'
+          from xml.etree import ElementTree
 
-            mkdir -p reports
-            python -m pytest tests/functional_tests -o addopts= -v -ra \
-              --zpool=pool --release=${{ matrix.release }}-RELEASE --image \
-              --server=https://download.freebsd.org --junitxml=reports/functional.xml
+          suite = ElementTree.parse("reports/upgrade.xml").find("testsuite")
+          if suite.get("tests") != "2" or suite.get("skipped") != "0":
+              raise SystemExit("Expected both jail upgrade tests to pass without skips")
+          PY
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: always()
         with:
           name: freebsd-${{ matrix.release }}-functional-results
-          path: reports/functional.xml
+          path: |
+            reports/functional.xml
+            reports/upgrade.xml
           if-no-files-found: error

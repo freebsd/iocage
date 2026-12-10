@@ -30,11 +30,20 @@ require_zpool = pytest.mark.require_zpool
 require_upgrade = pytest.mark.require_upgrade
 require_nat = pytest.mark.require_nat
 
+pytestmark = pytest.mark.usefixtures('discover_active_pool')
+
 JAIL_NAME = 'upgrade_jail'
 UPGRADE_SOURCES = {
     '14.5-RELEASE': '14.4-RELEASE',
     '15.1-RELEASE': '14.5-RELEASE',
 }
+
+
+@pytest.fixture
+def discover_active_pool(zfs, zpool):
+    """Initialize the test helper when this module runs on its own."""
+    zfs.set_pool()
+    assert zfs.pool == zpool, f'Expected {zpool} to be the active iocage pool'
 
 
 @pytest.fixture
@@ -70,14 +79,11 @@ def test_01_create_jail_with_older_release(
 @require_nat
 @require_root
 @require_zpool
-def test_02_upgrade_jail(
-        invoke_cli, skip_test, upgrade_releases, jail
-):
+def test_02_upgrade_jail(invoke_cli, upgrade_releases, jail):
     _, target = upgrade_releases
-    jail = jail(JAIL_NAME)
+    upgrade_jail = jail(JAIL_NAME)
+    assert upgrade_jail.exists, f'{JAIL_NAME} must exist before upgrading'
 
-    skip_test(not jail)
+    invoke_cli(['upgrade', upgrade_jail.name, '-r', target])
 
-    invoke_cli(
-        ['upgrade', jail.name, '-r', target]
-    )
+    assert upgrade_jail.release.split('-p', 1)[0] == target

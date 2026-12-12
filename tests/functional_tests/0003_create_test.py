@@ -308,6 +308,7 @@ def test_15_create_jail_with_assigned_ip(release, jail, invoke_cli, jail_ip):
 
 @require_root
 @require_zpool
+@require_networking
 @require_nat
 def test_16_create_jail_with_nat_ip(release, jail, invoke_cli, ping_ip):
     jail = jail('nat_ip_jail')

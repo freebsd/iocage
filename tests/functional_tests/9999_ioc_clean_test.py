@@ -22,8 +22,6 @@
 # IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 
-import os
-
 import pytest
 
 
@@ -33,9 +31,9 @@ require_zpool = pytest.mark.require_zpool
 
 @require_root
 @require_zpool
-def test_clean(invoke_cli, zfs):
-    # Unless we change directory (not sure why) this will crash pytest.
-    os.chdir('/')
+def test_clean(invoke_cli, zfs, monkeypatch):
+    # Run cleanup from / and restore the working directory for later tests.
+    monkeypatch.chdir('/')
     actions = [['-j', '-f'], ['-t', '-f'], ['-a', '-f']]
 
     for action in actions:

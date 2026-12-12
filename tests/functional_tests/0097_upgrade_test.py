@@ -54,7 +54,10 @@ def upgrade_releases(release):
     )
     source = UPGRADE_SOURCES.get(target)
     if source is None:
-        pytest.skip(f'No supported upgrade source configured for {target}')
+        pytest.skip(
+            f'No upgrade source for {target}. '
+            f'Choose --release from {", ".join(UPGRADE_SOURCES)}'
+        )
     return source, target
 
 

@@ -25,6 +25,7 @@
 import os
 import re
 import subprocess
+import sys
 
 import pytest
 
@@ -34,7 +35,7 @@ import iocage_lib.ioc_common
 def pytest_addoption(parser):
     parser.addoption(
         '--zpool', action='store', default=None,
-        help='Specify a zpool to use.'
+        help='Use a disposable ZFS pool. Its contents will be destroyed.'
     )
     parser.addoption(
         '--release', action='store', default='latest',
@@ -85,7 +86,7 @@ def pytest_addoption(parser):
     )
     parser.addoption(
         '--upgrade', action='store_true', default=False,
-        help='Decide whether or not to run upgrade tests'
+        help='Run jail upgrade tests (also requires --nat).'
     )
     parser.addoption(
         '--ping_ip', action='store', default='8.8.8.8',
@@ -102,49 +103,49 @@ def pytest_addoption(parser):
 
 
 def pytest_runtest_setup(item):
-    if 'require_root' in item.keywords and not os.getuid() == 0:
-        pytest.skip('Need to be root to run')
+    """Report all missing prerequisites before loading jail fixtures."""
+    missing = missing_requirements(item.keywords, item.config.option)
+    if missing:
+        pytest.skip('Requires ' + ', '.join(missing))
 
-    if 'require_zpool' in item.keywords and not item.config.getvalue('zpool'):
-        pytest.skip('Need --zpool option to run')
 
-    if 'require_dhcp' in item.keywords and not item.config.getvalue('dhcp'):
-        pytest.skip('Need --dhcp option to run')
+def missing_requirements(markers, options):
+    missing = []
 
-    if 'require_nat' in item.keywords and not item.config.getvalue('nat'):
-        pytest.skip('Need --nat option to run')
+    if 'require_zpool' in markers:
+        if not sys.platform.startswith('freebsd'):
+            missing.append('FreeBSD')
+        if not options.zpool:
+            missing.append('--zpool=<disposable_pool>')
 
-    if 'require_upgrade' in item.keywords and not item.config.getvalue(
-        'upgrade'
+    if 'require_root' in markers and os.getuid() != 0:
+        missing.append('root privileges')
+
+    if 'require_dhcp' in markers and not options.dhcp:
+        missing.append('--dhcp')
+
+    if 'require_jail_ip' in markers and not options.jail_ip:
+        missing.append('--jail_ip=<address>')
+
+    if 'require_nat' in markers and not options.nat:
+        missing.append('--nat')
+    elif 'require_networking' in markers and not (
+        options.dhcp or options.jail_ip or options.nat
     ):
-        pytest.skip('Need --upgrade option to run')
+        missing.append('one of --dhcp, --jail_ip=<address> or --nat')
 
-    if (
-        'require_jail_ip' in item.keywords
-        and not item.config.getvalue('jail_ip')
-    ):
-        pytest.skip('Need --jail_ip option to run')
+    if 'require_upgrade' in markers and not options.upgrade:
+        missing.append('--upgrade')
 
-    if (
-        'require_networking' in item.keywords
-        and all(
-            not v for v in (
-                item.config.getvalue('--dhcp'),
-                item.config.getvalue('--jail_ip'),
-                item.config.getvalue('--nat')
-            )
-        )
-    ):
-        pytest.skip(
-            'Need either --dhcp or --jail_ip  or --nat option to run, not all'
-        )
-    if 'require_image' in item.keywords and not item.config.getvalue('image'):
-        pytest.skip('Need --image option to run')
+    if 'require_image' in markers and not options.image:
+        missing.append('--image')
+
+    return missing
 
 
 @pytest.fixture
 def zpool(request):
-    """Specify a zpool to use."""
+    """Use a disposable ZFS pool. Its contents will be destroyed."""
     return request.config.getoption('--zpool')
 
 
@@ -351,9 +352,11 @@ def resource_selector():
 @pytest.fixture
 def skip_test():
     def skip(condition, reason=''):
-        # if condition evaluates to True, let's skip the test
         if condition:
-            pytest.skip(reason)
+            pytest.skip(
+                reason or 'Required test state is missing. Check earlier '
+                'jail tests and run the suite in order.'
+            )
 
     return skip
 

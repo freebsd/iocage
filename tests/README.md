@@ -1,66 +1,48 @@
-##### iocage must be installed for the tests to function
+# Running the tests
 
-# Code testing
-All the tests are written using the `pytest` unit testing framework. Code coverage is provided by `pytest-cov`
+From the repository root, install the dependencies in a virtual environment
+and run pytest as a regular user.
 
-Before running tests, test dependencies can be installed by running:
-```
-$ pip3.6 install pytest-cov pytest-pep8 pytest-mock
-```
-
-## Unit tests
-
-Located in the ``tests/unit_tests`` directory, they can be started as a normal user with the following command:
-
-```
-$ pytest
+```sh
+python -m pip install -r requirements.txt -r requirements-test.txt
+python -m pytest
 ```
 
-## Functional tests
+Pytest runs the unit tests and lists the prerequisites for skipped jail tests.
+Use `python -m pytest --help` to see the available options.
 
-Located in the ``tests/functional_tests``, they need a root access and the name of a ZFS pool
+## Jail tests on FreeBSD
 
-**/!\ The contents of the specified ZFS pool will be destroyed**
+**Use a disposable VM and an empty ZFS pool. The tests destroy the contents
+of the selected pool.**
 
-To start the functional tests, run pytest with root privileges and the name of a zpool:
-```
-$ sudo pytest --zpool=mypool
-```
+Start with no bridge interfaces in the VM. The VNET test checks that a jail
+configured without a bridge leaves the host without one.
 
-Other parameters are available, to see them run:
-```
-$ pytest --fixtures
-```
-Extract:
-```
-zpool
-    Specify a zpool to use.
-release
-    Specify a RELEASE to use.
-server
-    FTP server to login to.
-user
-    The user to use for fetching.
-password
-    The password to use for fetching.
-root_dir
-    Root directory containing all the RELEASEs for fetching.
-http
-    Have --server define a HTTP server instead.
-hardened
-    Have fetch expect the default HardeneBSD layout instead.
-_file
-    Use a local file directory for root-dir instead of FTP or HTTP.
-auth
-    Authentication method for HTTP fetching. Valid values: basic, digest
-noupdate
-    Decide whether or not to update the fetch to the latest patch level.
-image
-    Run the export and import operations.
+Install iocage from this checkout with `python -m pip install .`. Make sure
+the same environment can import FreeBSD's `libzfs` module and has the
+`iocage` command on its path. Run as root, replacing `pool` with the name of
+the disposable pool.
+
+```sh
+python -m pytest --zpool=pool --release=15.1-RELEASE \
+    --server=https://download.freebsd.org
 ```
 
+The numbered tests share state. Run them in order so that pool activation
+and release downloads happen before jail creation and cleanup.
 
-# Example
-- Follow [GitHub Installation in README.md](https://github.com/iocage/iocage/blob/master/README.md)
-- cd iocage/iocage
-- sudo pytest --zpool="TEST" --server="custom_server"
+- Add `--image` for export and import tests.
+- Add `--dhcp`, `--jail_ip=<address>` or `--nat` for networking tests.
+- Add `--nat --upgrade` for jail upgrades. Supported targets are
+  `14.5-RELEASE` and `15.1-RELEASE`.
+
+## Coverage and style checks
+
+Run these separately when needed.
+
+```sh
+python -m pytest --cov=iocage_lib --cov=iocage_cli
+./flake8.sh
+pycodestyle tests/unit_tests
+```

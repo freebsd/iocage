@@ -1,6 +1,6 @@
 pytest
 pytest-cov
 pytest-mock
-pytest-pycodestyle
+pycodestyle
 mock
 flake8

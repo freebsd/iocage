@@ -227,12 +227,12 @@ To configure both IPv4 and IPv6:
 
 .. note:: For VNET jails, a default route has to also be specified.
 
-To create a a jail with a DHCP interface add the `dhcp=on` property:
+To create a jail with a DHCP interface, add the ``dhcp=on`` property.
 
 :samp:`# iocage create -r 15.2-RELEASE --name myjail dhcp=on`
 
-The `dhcp=on` property implies creating a VNET virtual network stack and
-enabling the Berkley Packet Filter. DHCP cannot work without VNET.
+Setting ``dhcp=on`` during jail creation automatically enables VNET
+and the Berkeley Packet Filter (BPF). DHCP requires both.
 More information about VNET is available in the VNET(9) FreeBSD manual page.
 
 .. index:: Tips for configuring VNET

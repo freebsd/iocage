@@ -36,6 +36,7 @@ JAIL_NAME = 'upgrade_jail'
 UPGRADE_SOURCES = {
     '14.5-RELEASE': '14.4-RELEASE',
     '15.1-RELEASE': '14.5-RELEASE',
+    '15.2-RELEASE': '15.1-RELEASE',
 }
 
 

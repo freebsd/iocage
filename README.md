@@ -92,7 +92,7 @@ Activate a zpool:
 *NOTE: ZPOOL is a placeholder. Use `zpool list` and substitute it for the
 zpool you wish to use.*
 
-Fetch the release that matches your host. This example uses FreeBSD 15.2.
+Fetch the release you want. This example uses FreeBSD 15.2.
 
 `iocage fetch -r 15.2-RELEASE`
 

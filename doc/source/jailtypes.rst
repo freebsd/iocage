@@ -24,7 +24,7 @@ Clone (default)
 
 Clone jails are created with:
 
-:samp:`# iocage create -r 11.0-RELEASE`
+:samp:`# iocage create -r 15.2-RELEASE`
 
 Clone jails are duplicated from the appropriate RELEASE at creation
 time. These consume a small amount of space, preserving only the
@@ -96,7 +96,7 @@ Thickjail
 
 Thickjails jails are created with:
 
-:samp:`# iocage create -T -r 11.2-RELEASE`
+:samp:`# iocage create -T -r 15.2-RELEASE`
 
 Thickjails are copied from the appropriate RELEASE at creation
 time. These consume a large amount of space, but are fully independent.

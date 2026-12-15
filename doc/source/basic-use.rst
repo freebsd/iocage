@@ -76,19 +76,20 @@ Fetch a Release
 
 :command:`iocage` now needs to fetch a RELEASE, which is used to create
 jails. By default, typing :command:`iocage fetch` opens a menu for the
-user to choose which release to download, as seen in this example:
+user to choose which release to download. The default matches the host's
+release. This example shows the menu on a FreeBSD 15.2 host.
 
 .. code-block:: none
 
  # iocage fetch
- [0] 9.3-RELEASE (EOL)
- [1] 10.1-RELEASE (EOL)
- [2] 10.2-RELEASE (EOL)
- [3] 10.3-RELEASE
- [4] 11.0-RELEASE
+ [0] 14.4-RELEASE
+ [1] 14.5-RELEASE
+ [2] 15.0-RELEASE (EOL)
+ [3] 15.1-RELEASE
+ [4] 15.2-RELEASE
 
  Type the number of the desired RELEASE
- Press [Enter] to fetch the default selection: (11.0-RELEASE)
+ Press [Enter] to fetch the default selection: (15.2-RELEASE)
  Type EXIT to quit: 4
 
 Once the desired RELEASE is downloaded, the most recent patches are also
@@ -103,7 +104,7 @@ To fetch the latest RELEASE,
 
 If a specific RELEASE is required, use the **-r** option:
 
-:command:`iocage fetch -r [11.0-RELEASE]`
+:command:`iocage fetch -r 15.2-RELEASE`
 
 
 If a specific download mirror is required, use the **-s** option:
@@ -140,15 +141,15 @@ release:
 
 This creates a normal jail that is a clone of the latest release.
 
-Here is an example of creating a normal jail from the *11.0-RELEASE*:
+Here is an example of creating a normal jail from the *15.2-RELEASE*:
 
-:samp:`# iocage create -r 11.0-RELEASE`
+:samp:`# iocage create -r 15.2-RELEASE`
 
 This normal jail is a clone of the specified RELEASE.
 
 To create multiple jails, use the **-c** option:
 
-:samp:`# iocage create -r 11.0-RELEASE -c 2`
+:samp:`# iocage create -r 15.2-RELEASE -c 2`
 
 This example shows the numeric value after the **-c** flag is used to
 designate the number of jails to create. In the above example, two jails
@@ -161,9 +162,9 @@ A simple basejail is created with the **-b** option:
 After designating the type and number of jails to create with the option
 flags, specific jail **properties** can also be set. For example:
 
-:samp:`# iocage create -r 11.0-RELEASE --name myjail boot=on`
+:samp:`# iocage create -r 15.2-RELEASE --name myjail boot=on`
 
-Creates a FreeBSD 11.0-RELEASE jail with the custom name *myjail* and
+Creates a FreeBSD 15.2-RELEASE jail with the custom name *myjail* and
 sets the jail to start at system boot time.
 
 More information about jail properties is available in the iocage(8)

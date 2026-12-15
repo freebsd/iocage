@@ -92,16 +92,16 @@ Activate a zpool:
 *NOTE: ZPOOL is a placeholder. Use `zpool list` and substitute it for the
 zpool you wish to use.*
 
-Fetch a release:
+Fetch the release that matches your host. This example uses FreeBSD 15.2.
 
-`iocage fetch`
+`iocage fetch -r 15.2-RELEASE`
 
 Create a jail:
 
-`iocage create -n myjail ip4_addr="em0|192.168.1.10/24" -r 11.0-RELEASE`
+`iocage create -n myjail ip4_addr="em0|192.168.1.10/24" -r 15.2-RELEASE`
 
-*NOTE: em0 and 11.0-RELEASE are placeholders. Please replace them with your
-real interface (`ifconfig`) and RELEASE chosen during `iocage fetch`.*
+*Replace `em0` with your network interface (see `ifconfig`) and
+`15.2-RELEASE` with the release you fetched.*
 
 Start the jail:
 

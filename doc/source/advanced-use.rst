@@ -91,22 +91,16 @@ To clone a jail, run:
 Upgrading Jails
 ---------------
 
-Upgrades are handled with the freebsd-update(8) utility. By default, the
-user must supply the new RELEASE for the jail's upgrade. For example:
+For a normal jail, :command:`iocage upgrade` uses freebsd-update(8).
+Keep the jail's release in sync with the host's release. On a FreeBSD
+15.2 host, these commands fetch the target release and upgrade
+*examplejail* from FreeBSD 15.1 to 15.2.
 
-:samp:`# iocage upgrade examplejail -r 11.0-RELEASE`
+:samp:`# iocage fetch -r 15.2-RELEASE`
 
-Tells jail *examplejail* to upgrade its RELEASE to *11.0-RELEASE*.
+:samp:`# iocage upgrade examplejail -r 15.2-RELEASE`
 
-.. note:: It is recommended to keep the iocage host and jails RELEASE
-   synchronized.
-
-To upgrade a jail to the host's RELEASE, run:
-
-:command:`iocage upgrade -r [11.1-RELEASE] [UUID | NAME]`
-
-This upgrades the jail to the same RELEASE as the host. This method also
-applies to basejails.
+The same commands apply to basejails.
 
 .. index:: Auto-Boot
 .. _AutoBoot:

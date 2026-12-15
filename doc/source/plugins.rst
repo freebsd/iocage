@@ -90,7 +90,7 @@ Following is an example of a plugin manifest:
 
     {
         "name": "default_jail_name_here",
-        "release": "11.3-RELEASE",
+        "release": "15.2-RELEASE",
         "artifact": "https://github.com/git_path_to_plugin_repo",
         "official": false,
         "properties": {

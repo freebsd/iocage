@@ -18,7 +18,7 @@ This section provides some generic guidelines and tips for working with
   Use the -n option with :command:`iocage create` to set a name for the
   jail. This helps avoid mistakes and easily identify jails.
 
-  Example: :samp:`iocage create -r 11.0-RELEASE -n testjail`
+  Example: :samp:`iocage create -r 15.2-RELEASE -n testjail`
 
 **Set the notes property**
 

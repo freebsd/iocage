@@ -1,4 +1,4 @@
-.Dd June 16, 2026
+.Dd December 14, 2026
 .Dt IOCAGE 8
 .Os
 .Sh NAME
@@ -424,23 +424,23 @@ Specify a desired UUID for the new jail.
 .Pp
 Examples:
 .Pp
-.Dl # iocage create -s -r 15.1-RELEASE
+.Dl # iocage create -s -r 15.2-RELEASE
 .Pp
 Create a
 .Fx
-15.1 jail with a shortened UUID.
+15.2 jail with a shortened UUID.
 .Pp
-.Dl # iocage create -r 15.1-RELEASE -u 12345678
+.Dl # iocage create -r 15.2-RELEASE -u 12345678
 .Pp
 Create a
 .Fx
-15.1 jail with the custom UUID 12345678.
+15.2 jail with the custom UUID 12345678.
 .Pp
-.Dl # iocage create -c 3 -r 15.1-RELEASE -n examplejail
+.Dl # iocage create -c 3 -r 15.2-RELEASE -n examplejail
 .Pp
 This command creates three identical jails based off the
 .Fx
-15.1 RELEASE.
+15.2 RELEASE.
 These jails are sequentially numbered  based on the
 custom NAME.
 .\" == DESTROY ==
@@ -471,11 +471,11 @@ Examples:
 .Pp
 Destroy the identified jail with no further input.
 .Pp
-.Dl # iocage destroy -r 15.1-RELEASE
+.Dl # iocage destroy -r 15.2-RELEASE
 .Pp
 Destroy the downloaded
 .Fx
-15.1 release.
+15.2 release.
 .\" == DF ==
 .It Cm df
 Show resource usage of all jails.
@@ -652,31 +652,31 @@ releases and asks which to download.
 Enter the numeric option for the desired release, or type EXIT
 to quit without downloading.
 .Pp
-.Dl # iocage fetch --release 14.4-RELEASE
+.Dl # iocage fetch --release 14.5-RELEASE
 .Pp
 This tells
 .Nm
 to download and automatically update the
 .Fx
-14.4 RELEASE.
+14.5 RELEASE.
 This can also be used to apply the latest patches to an already
 downloaded release.
 Newly created jails or basejails are automatically updated.
 .Pp
-.Dl # iocage fetch -NE -r 15.1-RELEASE
+.Dl # iocage fetch -NE -r 15.2-RELEASE
 .Pp
 This disables the end of life check, then fetches the
 .Fx
-15.1 release and updates with the latest patches.
+15.2 release and updates with the latest patches.
 .Pp
 .Dl # iocage fetch -r LATEST
 .Pp
 This fetches the latest release available.
 .Pp
-.Dl # iocage fetch -r 15.1-RELEASE -F base.txz -F lib32.txz
+.Dl # iocage fetch -r 15.2-RELEASE -F base.txz -F lib32.txz
 .Pp
 This fetches only the base and lib32 distribution sets for
-15.1-RELEASE.
+15.2-RELEASE.
 .\" == FSTAB ==
 .It Cm fstab
 Manipulates the fstab settings of a specific jail.
@@ -1045,9 +1045,10 @@ Options:
 .Pp
 Example:
 .Pp
-.Dl # iocage upgrade examplejail2 -r 15.1-RELEASE
+.Dl # iocage upgrade examplejail2 -r 15.2-RELEASE
 .Pp
-To upgrade, the release must be locally available.
+To upgrade a basejail, the target release and its source tree must be
+locally available.
 .El
 .Sh PROPERTIES
 The Source listed with each property shows whether it is a local
@@ -1873,7 +1874,7 @@ Set the jail type to basejail, empty or normal.
 Default: normal
 .Pp
 Source: local
-.It Pf release= Op 15.1-RELEASE | 14.4-RELEASE
+.It Pf release= Op 15.2-RELEASE | 14.5-RELEASE
 The release used at creation time.
 Can be set to any string if needed.
 .Pp
@@ -2023,12 +2024,12 @@ Set up
 .Nm
 from scratch:
 .Bd -literal -offset indent
-iocage fetch
+iocage fetch -r 15.2-RELEASE
 .Ed
 .Pp
 Create first jail:
 .Bd -literal -offset indent
-iocage create -r 15.1-RELEASE -n myjail
+iocage create -r 15.2-RELEASE -n myjail
 .Ed
 .Pp
 List jails:

@@ -23,20 +23,30 @@ def fetch_tests():
     return modules
 
 
-@pytest.mark.parametrize('release', ['latest', 'LATEST', 'Latest'])
-def test_upgrade_accepts_latest_aliases(fetch_tests, release):
+@pytest.mark.parametrize('release,source,target', [
+    ('14.5-RELEASE', '14.4-RELEASE', '14.5-RELEASE'),
+    ('15.1-RELEASE', '14.5-RELEASE', '15.1-RELEASE'),
+    ('15.2-RELEASE', '15.1-RELEASE', '15.2-RELEASE'),
+    ('latest', '15.1-RELEASE', '15.2-RELEASE'),
+    ('LATEST', '15.1-RELEASE', '15.2-RELEASE'),
+    ('Latest', '15.1-RELEASE', '15.2-RELEASE'),
+])
+def test_upgrade_releases(fetch_tests, release, source, target):
     _, upgrade = fetch_tests
     with mock.patch.object(
         upgrade.iocage_lib.ioc_common, 'parse_latest_release',
-        return_value='15.1-RELEASE',
+        return_value='15.2-RELEASE',
     ) as latest:
         try:
             releases = upgrade.upgrade_releases.__wrapped__(release)
         except pytest.skip.Exception as error:
-            pytest.fail(f'Valid release alias {release!r} was skipped: {error}')
+            pytest.fail(f'Valid release {release!r} was skipped: {error}')
 
-    assert releases == ('14.5-RELEASE', '15.1-RELEASE')
-    latest.assert_called_once_with()
+    assert releases == (source, target)
+    if release == target:
+        latest.assert_not_called()
+    else:
+        latest.assert_called_once_with()
 
 
 @pytest.mark.parametrize(

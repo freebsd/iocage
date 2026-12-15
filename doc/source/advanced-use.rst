@@ -92,15 +92,12 @@ Upgrading Jails
 ---------------
 
 For a normal jail, :command:`iocage upgrade` uses freebsd-update(8).
-Keep the jail's release in sync with the host's release. On a FreeBSD
-15.2 host, these commands fetch the target release and upgrade
-*examplejail* from FreeBSD 15.1 to 15.2.
-
-:samp:`# iocage fetch -r 15.2-RELEASE`
+This example upgrades *examplejail* from FreeBSD 15.1 to 15.2.
 
 :samp:`# iocage upgrade examplejail -r 15.2-RELEASE`
 
-The same commands apply to basejails.
+The same command applies to basejails, but the target release and its
+source tree (``src.txz``) must already be available locally.
 
 .. index:: Auto-Boot
 .. _AutoBoot:

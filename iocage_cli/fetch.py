@@ -23,6 +23,7 @@
 # POSSIBILITY OF SUCH DAMAGE.
 """fetch module for the cli."""
 import click
+from click.core import ParameterSource
 import iocage_lib.ioc_common as ioc_common
 import iocage_lib.iocage as ioc
 import os
@@ -97,6 +98,15 @@ def validate_count(ctx, param, value):
     "--release", "-r", help="The FreeBSD release to fetch."
 )
 @click.option(
+    "--method", "-m", default=None,
+    help="Fetch method. Use 'pkgbase' to install from FreeBSD pkgbase;"
+         " other values use the default method."
+)
+@click.option(
+    "--pkg-set-name", default=ioc_common.DEFAULT_PKG_SET_NAME,
+    help="FreeBSD set name to install with --method pkgbase."
+)
+@click.option(
     '--plugin-name', '-P', default=None,
     help='Supply a plugin name for --plugins to fetch or use a'
          ' auto completed filename for --plugin-name.\nAlso accepts full'
@@ -150,10 +160,36 @@ def validate_count(ctx, param, value):
     '--proxy', '-S', default=None,
     help='Provide proxy to use for creating jail'
 )
-def cli(**kwargs):
+@click.pass_context
+def cli(ctx, **kwargs):
     """CLI command that calls fetch_release()"""
     release = kwargs.get("release", None)
     _file = kwargs.get("_file", False)
+    method = (kwargs.get("method") or "").lower()
+    kwargs["method"] = method or None
+
+    # pkgbase validation only applies to release fetches, not plugins.
+    is_plugin = kwargs.get("plugins") or kwargs.get("plugin_name")
+    if method == "pkgbase" and not is_plugin:
+        if not release:
+            ioc_common.logit({
+                "level": "EXCEPTION",
+                "message": "--method pkgbase requires --release (-r)."
+            })
+        if _file or kwargs.get("root_dir"):
+            ioc_common.logit({
+                "level": "EXCEPTION",
+                "message": "--method pkgbase cannot be used with --file or"
+                           " --root-dir."
+            })
+        if kwargs.get("files"):
+            ioc_common.logit({
+                "level": "EXCEPTION",
+                "message": "--method pkgbase cannot be used with --files."
+            })
+        # Let IOCFetch choose the pkgbase default when -s was not given.
+        if ctx.get_parameter_source("server") is ParameterSource.DEFAULT:
+            kwargs["server"] = None
 
     proxy = kwargs.pop('proxy')
     if proxy:

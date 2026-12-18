@@ -1018,29 +1018,39 @@ class IOCage:
         branch = kwargs.pop("branch", None)
         keep_jail_on_failure = kwargs.pop("keep_jail_on_failure", False)
         thick_config = kwargs.pop("thickconfig", False)
+        method = (kwargs.pop("method", None) or "").lower()
+        pkg_set_name = kwargs.pop("pkg_set_name", None) or \
+            ioc_common.DEFAULT_PKG_SET_NAME
+        is_pkgbase = method == "pkgbase"
 
         freebsd_version = ioc_common.checkoutput(["freebsd-version"])
         arch = os.uname()[4]
 
         if not _list:
-            if not kwargs.get('files', None):
-                if arch in {'i386', 'arm64'}:
-                    kwargs['files'] = ['MANIFEST', 'base.txz', 'src.txz']
-                else:
-                    kwargs['files'] = ['MANIFEST', 'base.txz', 'lib32.txz',
-                                       'src.txz']
+            if not is_pkgbase:
+                if not kwargs.get('files', None):
+                    if arch in {'i386', 'arm64'}:
+                        kwargs['files'] = ['MANIFEST', 'base.txz', 'src.txz']
+                    else:
+                        kwargs['files'] = [
+                            'MANIFEST', 'base.txz', 'lib32.txz', 'src.txz'
+                        ]
 
-                    try:
-                        if int(release.rsplit('-')[0].rsplit('.')[0]) < 12:
-                            # doc.txz has relevance here still
-                            kwargs['files'].append('doc.txz')
-                    except (AttributeError, ValueError):
-                        # Non-standard naming scheme, assuming it's current
-                        pass
+                        try:
+                            if int(
+                                release.rsplit('-')[0].rsplit('.')[0]
+                            ) < 12:
+                                # doc.txz has relevance here still
+                                kwargs['files'].append('doc.txz')
+                        except (AttributeError, ValueError):
+                            # Non-standard naming scheme, assuming it's current
+                            pass
 
-            if "HBSD" in freebsd_version:
-                if kwargs["server"] == "download.freebsd.org":
-                    kwargs["hardened"] = True
+                if "HBSD" in freebsd_version:
+                    if kwargs.get("server") == "download.freebsd.org":
+                        kwargs["hardened"] = True
+                    else:
+                        kwargs["hardened"] = False
                 else:
                     kwargs["hardened"] = False
             else:
@@ -1133,6 +1143,7 @@ class IOCage:
             ioc_fetch.IOCFetch(
                 release,
                 silent=self.silent, callback=self.callback,
+                method=method, pkg_set_name=pkg_set_name,
                 **kwargs).fetch_release()
 
     def fstab(self,

@@ -637,11 +637,17 @@ class IOCCreate(object):
                     _type = "releases"
 
                 source = f"{self.iocroot}/{_type}/{self.release}/root/{bdir}"
+
+                if not os.path.isdir(source):
+                    # Minimal pkgbase sets do not provide every legacy
+                    # basejail directory.
+                    continue
+
                 destination = f"{self.iocroot}/jails/{jail_uuid}/root/{bdir}"
 
                 # This reduces the REFER of the basejail.
                 # Just much faster by almost a factor of 2 than the builtins.
-                su.Popen(["rm", "-r", "-f", destination]).communicate()
+                self._reset_basejail_dir(destination)
                 os.mkdir(destination)
 
                 iocage_lib.ioc_fstab.IOCFstab(jail_uuid, "add", source,
@@ -1000,6 +1006,23 @@ class IOCCreate(object):
 
         if self.plugin and pkg_err_list:
             return ','.join(pkg_err_list)
+
+    @staticmethod
+    def _reset_basejail_dir(destination):
+        """
+        Clear file flags and remove a basejail mount directory.
+
+        pkgbase packages set the system immutable flag (schg) on some files
+        such as libc.  Thick jail copies preserve those flags through zfs
+        send/receive, preventing the basejail from replacing the directory
+        with an empty nullfs mountpoint.
+        """
+        if os.path.lexists(destination):
+            su.run(
+                ['chflags', '-R', '0', destination],
+                stdout=su.PIPE, stderr=su.STDOUT
+            )
+        su.Popen(["rm", "-r", "-f", destination]).communicate()
 
     def create_rc(self, location, host_hostname, basejail=0):
         """

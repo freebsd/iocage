@@ -51,6 +51,7 @@ INTERACTIVE = False
 # 4 is a magic number for default and doesn't refer
 # to the actual ruleset 4 in devfs.rules(!)
 IOCAGE_DEVFS_RULESET = 4
+DEFAULT_PKG_SET_NAME = "FreeBSD-set-minimal-jail"
 
 
 def callback(_log, callback_exception):

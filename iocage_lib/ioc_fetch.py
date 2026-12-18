@@ -77,7 +77,7 @@ class IOCFetch:
 
     def __init__(self,
                  release,
-                 server="download.freebsd.org",
+                 server=None,
                  user="anonymous",
                  password="anonymous@",
                  auth=None,
@@ -90,16 +90,27 @@ class IOCFetch:
                  eol=True,
                  files=('MANIFEST', 'base.txz', 'lib32.txz', 'src.txz'),
                  silent=False,
-                 callback=None):
+                 callback=None,
+                 method=None,
+                 pkg_set_name=None):
+        self.method = (method or "").lower()
+        self.pkg_set_name = pkg_set_name or \
+            iocage_lib.ioc_common.DEFAULT_PKG_SET_NAME
+        if self.method == "pkgbase":
+            self.server = server or "https://pkg.freebsd.org/"
+        else:
+            self.server = server or "download.freebsd.org"
         self.pool = iocage_lib.ioc_json.IOCJson().json_get_value("pool")
         self.iocroot = iocage_lib.ioc_json.IOCJson(
             self.pool).json_get_value("iocroot")
-        self.server = server
         self.user = user
         self.password = password
         self.auth = auth
 
-        if release and (not _file and server == 'download.freebsd.org'):
+        if release and self.method == "pkgbase":
+            self.release = release.upper()
+        elif release and (not _file and
+                          self.server == 'download.freebsd.org'):
             self.release = release.upper()
         else:
             self.release = release
@@ -118,13 +129,13 @@ class IOCFetch:
         self.callback = callback
         self.zpool = Pool(self.pool)
 
-        if hardened:
+        if hardened and self.method != "pkgbase":
             if release:
                 self.release = f"{self.release[:2]}-stable".upper()
             else:
                 self.release = release
 
-        if not verify:
+        if not verify and self.method != "pkgbase":
             # Defer requests to keep HTTP imports out of console startup.
             import requests.packages.urllib3.exceptions
 
@@ -230,6 +241,9 @@ class IOCFetch:
     def fetch_release(self, _list=False):
         """Small wrapper to choose the right fetch."""
 
+        if self.method == "pkgbase":
+            return self.fetch_pkgbase_release(_list=_list)
+
         if self.http and not self._file:
             if self.eol and self.verify:
                 eol = self.__fetch_eol_check__()
@@ -318,6 +332,175 @@ class IOCFetch:
                         _callback=self.callback,
                         silent=self.silent)
                     self.fetch_extract(f)
+
+    def __pkgbase_error(self, message):
+        """Report a pkgbase error through the configured callback."""
+        iocage_lib.ioc_common.logit(
+            {
+                "level": "EXCEPTION",
+                "message": message
+            },
+            _callback=self.callback,
+            silent=self.silent)
+
+    def __run_pkgbase_pkg(self, command, message):
+        """Run a pkgbase pkg command and report its output."""
+        iocage_lib.ioc_common.logit(
+            {
+                "level": "INFO",
+                "message": f"{message}... "
+            },
+            _callback=self.callback,
+            silent=self.silent)
+        env = os.environ.copy()
+        env['ASSUME_ALWAYS_YES'] = 'yes'
+        try:
+            proc = su.run(
+                command, stdout=su.PIPE, stderr=su.STDOUT, env=env
+            )
+        except OSError as error:
+            self.__pkgbase_error(f"Failed to run pkgbase: {error}")
+            return False
+        output = (
+            proc.stdout.decode('utf-8', 'replace') if proc.stdout else ''
+        )
+        if proc.returncode != 0:
+            self.__pkgbase_error(
+                f"pkgbase command failed: {output.rstrip()}"
+            )
+            return False
+        if output:
+            iocage_lib.ioc_common.logit(
+                {
+                    "level": "VERBOSE",
+                    "message": output.rstrip()
+                },
+                _callback=self.callback,
+                silent=self.silent)
+        return True
+
+    def fetch_pkgbase_release(self, _list=False):
+        """Install a FreeBSD release from FreeBSD pkgbase packages."""
+        if _list:
+            self.__pkgbase_error(
+                "pkgbase mode does not support release listing."
+            )
+            return
+
+        if not self.release:
+            self.__pkgbase_error("pkgbase requires --release (-r).")
+            return
+
+        if self._file or self.root_dir:
+            self.__pkgbase_error(
+                "--method pkgbase cannot be used with --file or --root-dir."
+            )
+            return
+
+        match = re.match(
+            r'^(\d+)\.(\d+)(?:\.\d+)?(?:-(?:RELEASE|STABLE))?(?:-p\d+)?$',
+            str(self.release), re.IGNORECASE
+        )
+        if not match:
+            self.__pkgbase_error(
+                f"pkgbase requires a release like 15.1-RELEASE, got "
+                f"{self.release}."
+            )
+            return
+
+        if not re.match(
+            r'^[A-Za-z0-9][A-Za-z0-9._+-]*$', self.pkg_set_name
+        ):
+            self.__pkgbase_error(
+                f"Invalid pkgbase set name: {self.pkg_set_name}"
+            )
+            return
+
+        major, minor = match.group(1), match.group(2)
+        arch = {'arm64': 'aarch64'}.get(self.arch, self.arch)
+        abi = f"FreeBSD:{major}:{arch}"
+        repo_name = f"base_release_{minor}"
+        server = self.server or "https://pkg.freebsd.org/"
+        if re.search(r'[\s"\'\\]', server):
+            self.__pkgbase_error(
+                "pkgbase server URL contains invalid characters."
+            )
+            return
+        if "://" not in server:
+            server = f"https://{server}"
+        repo_url = f"{server.rstrip('/')}/{abi}/{repo_name}"
+        keys_dir = f"/usr/share/keys/pkgbase-{major}"
+
+        if self.verify and not os.path.isdir(keys_dir):
+            self.__pkgbase_error(
+                f"pkgbase signing keys not found at {keys_dir}. "
+                "Re-run with --noverify to skip verification."
+            )
+            return
+
+        pkg = shutil.which('pkg-static') or shutil.which('pkg')
+        if not pkg:
+            self.__pkgbase_error(
+                "pkgbase requires pkg or pkg-static on the host."
+            )
+            return
+
+        release_root = f"{self.iocroot}/releases/{self.release}/root"
+        release_dataset = (
+            f"{self.pool}/iocage/releases/{self.release}/root"
+        )
+        if not os.path.isdir(release_root):
+            self.zpool.create_dataset({
+                'name': release_dataset, 'create_ancestors': True,
+            })
+
+        download_dir = f"{self.iocroot}/download/{self.release}"
+        download_dataset = f"{self.pool}/iocage/download/{self.release}"
+        if not os.path.isdir(download_dir):
+            self.zpool.create_dataset({
+                'name': download_dataset, 'create_ancestors': True,
+            })
+
+        temp_dir = tempfile.mkdtemp(prefix='iocage-pkgbase-')
+        try:
+            repo_dir = os.path.join(temp_dir, 'repos')
+            os.makedirs(repo_dir)
+            if self.verify:
+                signature_config = (
+                    '  signature_type: "fingerprints",\n'
+                    f'  fingerprints: "{keys_dir}",\n'
+                )
+            else:
+                signature_config = '  signature_type: "none",\n'
+            repo_config = (
+                'FreeBSD-base: {\n'
+                f'  url: "{repo_url}",\n'
+                '  mirror_type: "none",\n'
+                f'{signature_config}'
+                '  enabled: yes\n'
+                '}\n'
+            )
+            with open(os.path.join(repo_dir, 'pkgbase.conf'), 'w') as conf:
+                conf.write(repo_config)
+
+            pkg_base = [
+                pkg, '-r', release_root,
+                '-o', f'ABI={abi}',
+                '-o', f'REPOS_DIR={repo_dir}',
+                '-o', f'PKG_CACHEDIR={download_dir}',
+            ]
+            if not self.__run_pkgbase_pkg(
+                pkg_base + ['install', '-q', '-y', self.pkg_set_name],
+                f"Installing pkgbase set: {self.pkg_set_name}"
+            ):
+                return
+            if self.update and not self.__run_pkgbase_pkg(
+                pkg_base + ['upgrade', '-q', '-y'],
+                f"Updating pkgbase release: {self.release}"
+            ):
+                return
+        finally:
+            shutil.rmtree(temp_dir, ignore_errors=True)
 
     def fetch_http_release(self, eol, _list=False):
         """

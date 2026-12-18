@@ -171,6 +171,8 @@ _iocage() {
             '(-d --root-dir)'{-d,--root-dir}'[specify the directory containing RELEASE files]:root_dir:_files -/' \
             '(-f --file)'{-f,--file}'[use local file directory for the root directory]' \
             '(-h --http)'{-h,--http}'[change -s | --server to use HTTP instead of FTP]' \
+            '(-m --method)'{-m,--method}'[define the fetch method (pkgbase)]':method:(pkgbase) \
+            '--pkg-set-name[define the FreeBSD pkgbase set to install]':set \
             '(-p --password)'{-p,--password}'[add a password if required]':password \
             '(-r --release)'{-r,--release}'[define the FreeBSD release to fetch]':release:_iocage_list_potential_releases \
             '(-s --server)'{-s,--server}'[define which server to use]':server \

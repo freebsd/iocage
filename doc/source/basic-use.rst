@@ -115,6 +115,15 @@ If a specific download mirror is required, use the **-s** option:
 
 :command:`iocage fetch -d [dir/]`
 
+A release can also be installed from FreeBSD pkgbase packages with the
+**-m pkgbase** option:
+
+:command:`iocage fetch -m pkgbase -r [15.1-RELEASE]`
+
+The **--pkg-set-name** option selects the pkgbase set to install and defaults
+to ``FreeBSD-set-minimal-jail``. In pkgbase mode, the **-s** option specifies
+the pkgbase repository root and defaults to ``https://pkg.freebsd.org/``.
+
 .. index:: Basic Jail Creation
 .. _Create a Jail:
 

@@ -39,7 +39,7 @@ class IOCStop(object):
 
     def __init__(
         self, uuid, path, silent=False, callback=None,
-        force=False, suppress_exception=False
+        force=False, suppress_exception=False, *, expected_jid=None
     ):
         self.pool = iocage_lib.ioc_json.IOCJson(" ").json_get_value("pool")
         self.iocroot = iocage_lib.ioc_json.IOCJson(
@@ -55,6 +55,10 @@ class IOCStop(object):
                 path, suppress_log=True).json_get_value('all')
             self.status, self.jid = iocage_lib.ioc_list.IOCList().list_get_jid(
                 uuid)
+            # A temporary jail may have been replaced during installation.
+            if expected_jid is not None and self.jid != expected_jid:
+                return
+            self.target = expected_jid or f'ioc-{self.uuid}'
             self.nics = self.conf['interfaces']
             self.__stop_jail__()
         except (Exception, SystemExit) as e:
@@ -140,7 +144,7 @@ class IOCStop(object):
                 success, error = '', ''
                 try:
                     output = iocage_lib.ioc_exec.SilentExec(
-                        ['setfib', exec_fib, 'jexec', f'ioc-{self.uuid}']
+                        ['setfib', exec_fib, 'jexec', self.target]
                         + exec_stop, None, unjailed=True, decode=True
                     )
                 except iocage_lib.ioc_exceptions.CommandFailed as e:
@@ -338,7 +342,7 @@ class IOCStop(object):
         if jail_conf_file.is_file():
             cmd.extend(['-f', str(jail_conf_file)])
 
-        cmd.extend(['-r', f'ioc-{self.uuid}'])
+        cmd.extend(['-r', self.target])
 
         stop = su.Popen(
             cmd,

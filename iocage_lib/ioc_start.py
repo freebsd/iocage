@@ -53,7 +53,8 @@ class IOCStart(object):
 
     def __init__(
         self, uuid, path, silent=False, callback=None, is_depend=False,
-        unit_test=False, suppress_exception=False, used_ports=None
+        unit_test=False, suppress_exception=False, used_ports=None, *,
+        on_created=None
     ):
         self.jail_uuid = uuid
         self.uuid = uuid.replace(".", "_")
@@ -68,6 +69,7 @@ class IOCStart(object):
         self.defaultrouter6 = 'auto'
         self.log = logging.getLogger('iocage')
         self.used_ports = used_ports or []
+        self.on_created = on_created
 
         if not self.unit_test:
             self.conf = iocage_lib.ioc_json.IOCJson(path).json_get_value('all')
@@ -601,12 +603,19 @@ class IOCStart(object):
         )
         jail.sync_changes()
 
+        track_jid = self.on_created is not None
         start_cmd = ['jail']
+        if track_jid:
+            # Get the JID from jail(8) before any later setup can fail.
+            start_cmd.append('-i')
 
         if debug_mode:
             start_cmd.append('-v')
 
-        start_cmd += ['-f', f'/var/run/jail.ioc-{self.uuid}.conf', '-c']
+        start_cmd += ['-f', jail.path, '-c']
+        if track_jid:
+            # Without an explicit name, jail -c skips already-running jails.
+            start_cmd.append(jail.name)
 
         start_env = {
             **os.environ,
@@ -670,11 +679,21 @@ class IOCStart(object):
 
         start = su.Popen(
             start_cmd, stderr=su.PIPE,
-            stdout=su.PIPE if not debug_mode else None,
+            stdout=su.PIPE if not debug_mode or track_jid else None,
             env=start_env
         )
 
         stdout_data, stderr_data = start.communicate()
+
+        if track_jid:
+            # Verbose mode includes progress lines alongside the numeric JID.
+            jid = re.search(rb'^[0-9]+$', stdout_data, re.MULTILINE)
+            if jid:
+                self.on_created(jid.group().decode('ascii'))
+            elif not start.returncode:
+                raise RuntimeError(f'No JID returned for {jail.name}')
+            if debug_mode:
+                print(stdout_data.decode(errors='replace'), end='')
 
         if start.returncode:
             # This is actually fatal.

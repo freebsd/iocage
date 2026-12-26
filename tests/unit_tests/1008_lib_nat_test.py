@@ -251,7 +251,9 @@ def test_forward_change_keeps_other_ipfw_rules_with_the_same_number(
 @pytest.mark.parametrize('foreign', [
     {}, {(0, 500): ['prob 0.5 nat 462 ip4 from any to any via em0']},
     {(2, 101): ['nat 462 ip4 from any to any in via em0 // host']},
-    {(0, 100): ['nat 462 ip4 from 172.16.0.0/24 to any out via em0']}
+    # Older iocage versions left these rules unlabelled after shutdown.
+    {(0, 100): ['nat 462 ip4 from 172.16.0.0/24 to any out via em0']},
+    {(0, 101): ['nat 462 ip4 from any to any in via em0']},
 ])
 def test_ipfw_refuses_a_host_nat_instance_before_writing(
     active_jails, monkeypatch, stop, foreign

@@ -80,13 +80,21 @@ the host ruleset on first use. PF jails can use different external interfaces.
 Before publishing forwards, iocage checks host redirects in the root ruleset
 and its reachable anchors, including rules that select an interface group.
 A conflicting redirect or host-owned rule in ``iocage-nat`` blocks startup.
+
 IPFW jails share NAT instance 462 and must use the same external interface.
-iocage labels its IPFW routes and leaves unrelated rules in place. If the
-host already uses instance 462, resolve that conflict before starting a NAT
-jail. Installed forwards stay reserved while their rule set is disabled.
+iocage labels its IPFW routes and leaves unrelated rules in place.
+Installed forwards stay reserved while their rule set is disabled.
 If stopping a jail would overwrite a host redirect, iocage reports the
 conflict before running the jail's shutdown hooks.
 Stopping a jail withdraws its forwards before its address can be reused.
+
+.. note::
+   Older versions can leave unlabelled IPFW rules 100 and 101 pointing to
+   NAT instance 462 after all jails stop. These rules block NAT startup.
+   Before restarting the jails, check ``ipfw -S list`` and
+   ``ipfw nat show config``. Remove only rules and NAT state that you have
+   confirmed belong to the old installation. If the host uses instance 462,
+   resolve that conflict first.
 
 Boot and shutdown
 -----------------

@@ -295,6 +295,7 @@ def installed_nat_rules(invoke_cli):
     return backend, subprocess.check_output(command, text=True)
 
 
+@pytest.mark.require_networking
 @pytest.mark.require_nat
 def test_parallel_vnet_nat_allocations_and_cleanup(
     parallel_jails, invoke_cli, ping_ip
@@ -361,6 +362,7 @@ def test_parallel_vnet_nat_allocations_and_cleanup(
         assert not IOCList.list_get_jid(name)[0]
 
 
+@pytest.mark.require_networking
 @pytest.mark.require_nat
 def test_failed_nat_start_restores_peer_and_can_retry(
     parallel_jails, invoke_cli, ping_ip, monkeypatch

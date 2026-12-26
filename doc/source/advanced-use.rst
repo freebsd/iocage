@@ -1,4 +1,4 @@
-.. index:: Advance Usage
+.. index:: Advanced Usage
 .. _Advanced Usage:
 
 Advanced Usage
@@ -83,7 +83,7 @@ To clone a jail, run:
 :command:`iocage clone [UUID|NAME] --name [testupdate]`
 
 .. note:: The **[-n | --name]** flag is optional. :command:`iocage`
-   assigns an UUID to the jail if **[-n | --name]** is not used.
+   assigns a UUID to the jail if **[-n | --name]** is not used.
 
 .. index:: Upgrade Jails
 .. _Upgrading Jails:
@@ -176,94 +176,84 @@ Delete all snapshots from a jail (requires `-f / --force`):
 .. index:: Resource Limits
 .. _Resource Limits:
 
-Resource Limits (Legacy ONLY)
------------------------------
+Resource Limits
+---------------
 
-.. warning:: This functionality is only available for legacy versions of
-   :command:`iocage`. It is not yet implemented in the current version.
-   This applies to all subsections of *Resource Limits*.
+CPU affinity
+++++++++++++
 
-:command:`iocage` can enable optional resource limits for a jail. The
-outlined procedure here is meant to provide a starting point for the
-user.
+Use ``cpuset`` to choose which logical CPUs a jail can use. CPU IDs start at
+0. List the available IDs on the host, then choose one from the list.
+This example selects CPU 1.
 
-.. index:: Limit Cores or Threads
-.. _Limit Cores or Threads:
+.. code-block:: sh
 
-Limit Cores or Threads
-++++++++++++++++++++++
+   cpuset -g -s 0
+   iocage set cpuset=1 examplejail
 
-Limit a jail to a single thread or core #1:
+The change takes effect at startup or on a full restart with
+:command:`iocage restart examplejail`. CPU affinity does not reserve a CPU
+exclusively for the jail or require resource accounting.
 
-:command:`iocage set cpuset=1 [UUID|TAG]`
-:command:`iocage start [UUID|TAG]`
-
-.. index:: List Applied Rules
-.. _List Applied Rules:
-
-List Applied Limits
+Resource accounting
 +++++++++++++++++++
 
-List applied limits:
+FreeBSD GENERIC kernels include ``options RACCT`` and ``options RCTL``.
+Custom kernels need both options for resource limits. Check whether the
+host has resource accounting enabled.
 
-:command:`iocage limits [UUID|TAG]`
+.. code-block:: sh
 
-.. index:: Limit DRAM Usage
-.. _Limit DRAM Usage:
+   sysctl -n kern.racct.enable
 
-Limit DRAM use
-++++++++++++++
+If the result is ``0``, add ``kern.racct.enable="1"`` to
+:file:`/boot/loader.conf`, reboot the host and verify that the command
+prints ``1``.
 
-This example limits a jail to using 4 Gb DRAM memory (limiting RSS
-memory use can be done on-the-fly):
+Setting and checking limits
++++++++++++++++++++++++++++
 
-:samp:`# iocage set memoryuse=4G:deny examplejail`
+Use ``action=amount`` to set a limit across all processes in a jail.
+For example, limit the jail to 20% of one CPU's capacity.
 
-.. index:: Turn on Resource Limits
-.. _Turn on Resource Limits:
+.. code-block:: sh
 
-Turn on Resource Limits
-+++++++++++++++++++++++
+   iocage set pcpu=deny=20 examplejail
 
-Turn on resource limiting for a jail with:
+A ``pcpu`` value of 100 represents one CPU's capacity and 200 represents
+two CPUs. Use ``deny`` for CPU limits. Only the I/O resources ``readbps``,
+``writebps``, ``readiops`` and ``writeiops`` support ``throttle``.
 
-:command:`iocage set rlimits=on [UUID|TAG]`
+.. warning:: Limiting resident memory with ``memoryuse`` can cause severe
+   thrashing and make the host unresponsive. The ``vmemoryuse`` property
+   limits virtual address space and ``swapuse`` limits swap reservations
+   and usage.
 
-.. index:: Apply Limits
-.. _Apply Limits:
+This example limits the jail's resident memory to 4 GiB.
 
-Apply limits
-++++++++++++
+.. code-block:: sh
 
-Apply limits to a running jail with:
+   iocage set memoryuse=deny=4G examplejail
 
-:command:`iocage cap [UUID | TAG]`
+iocage applies configured limits at startup and attempts to apply changes
+immediately to a running jail. Check the command output and inspect the
+active rules and resource usage on the host. Use the jail name shown by
+``jls -n name`` after the ``jail:`` prefix.
 
-.. index:: Check Limits
-.. _Check Limits:
+.. code-block:: sh
 
-Check Limits
-++++++++++++
+   rctl jail:ioc-examplejail
+   rctl -hu jail:ioc-examplejail
 
-Check the currently active limits on a jail with:
+To remove a limit, set its property to ``off``.
 
-:command:`iocage limits [UUID | TAG]`
+.. code-block:: sh
 
-.. index:: Limit CPU Usage by Percentage
-.. _Limit CPU Usage by Percentage:
+   iocage set memoryuse=off examplejail
 
-Limit CPU Usage by %
-++++++++++++++++++++
-
-In this example, :command:`iocage` limits *testjail* CPU execution to
-20%, then applies the limitation to the active jail:
-
-:samp:`# iocage set pcpu=20:deny testjail`
-:samp:`# iocage cap testjail`
-
-Double check the jail's current limits to confirm the functionality:
-
-:samp:`# iocage limits testjail`
+See the `FreeBSD rctl(8) manual
+<https://man.freebsd.org/cgi/man.cgi?query=rctl&sektion=8>`_
+for supported resources, actions and units.
 
 .. index:: Automatic Package Installation
 .. _Automatic Package Installation:
@@ -298,6 +288,6 @@ Now, create a jail and supply :file:`pkgs.json`:
 :command:`iocage create -r [RELEASE] -p [path-to/pkgs.json] -n [NAME]`
 
 .. note:: The **[-n | --name]** flag is optional. :command:`iocage`
-   assigns an UUID to the jail if **[-n | --name]** is not used.
+   assigns a UUID to the jail if **[-n | --name]** is not used.
 
 This installs **nginx** and **tmux** in the newly created jail.

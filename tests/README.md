@@ -25,7 +25,7 @@ the same environment can import FreeBSD's `libzfs` module and has the
 the disposable pool.
 
 ```sh
-python -m pytest --zpool=pool --release=15.1-RELEASE \
+python -m pytest --zpool=pool --release=15.2-RELEASE \
     --server=https://download.freebsd.org
 ```
 
@@ -35,7 +35,8 @@ and release downloads happen before jail creation and cleanup.
 - Add `--image` for export and import tests.
 - Add `--dhcp`, `--jail_ip=<address>` or `--nat` for networking tests.
 - Add `--nat --upgrade` for jail upgrades. Supported targets are
-  `14.5-RELEASE` and `15.1-RELEASE`.
+  `14.5-RELEASE`, `15.1-RELEASE` and `15.2-RELEASE`. The 15.2 test upgrades
+  a jail from `15.1-RELEASE`.
 
 ## Coverage and style checks
 

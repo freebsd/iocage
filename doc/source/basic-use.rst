@@ -42,16 +42,10 @@ iocage currently has four environment variables:
    |                  |                 | program/script                                     |
    +------------------+-----------------+----------------------------------------------------+
 
-The process for setting these variables depends on the shell being used.
-The default FreeBSD shell :command:`csh/tcsh` and the :command:`bash/sh`
-shell are different from one another and require a slightly different
-process for setting environment variables. For example:
+To enable colored output, use the command for your shell.
 
-In the FreeBSD shell :command:`csh/tcsh` , :samp:`setenv IOCAGE_COLOR TRUE`
-sets the environment variable IOCAGE_COLOR to true.
-
-In the :command:`bash/sh` shell, :samp:`export IOCAGE_COLOR=TRUE` sets
-the environment variable IOCAGE_COLOR to true.
+* In :command:`sh` or :command:`bash`, run :samp:`export IOCAGE_COLOR=TRUE`.
+* In :command:`csh` or :command:`tcsh`, run :samp:`setenv IOCAGE_COLOR TRUE`.
 
 .. index:: Activate iocage
 .. _Activate iocage:
@@ -223,7 +217,7 @@ usable when doing :command:`iocage` operations like starting a jail:
 
 Partial entries are also acceptable:
 
-:samp:`# iocaget start www`
+:samp:`# iocage start www`
 
 :samp:`# iocage start 26e8`
 

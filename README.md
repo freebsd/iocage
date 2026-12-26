@@ -14,28 +14,35 @@ iocage is a jail/container manager amalgamating some of the best features and
 technologies the FreeBSD operating system has to offer. It is geared for ease
  of use with a simple and easy to understand command syntax.
 
-iocage is in the FreeBSD ports tree as sysutils/py-iocage.
-To install using binary packages, simply run: `pkg install sysutils/iocage`
-
 ## Installation
 
-### GitHub:
+Choose one of the methods below. Run installation commands as root.
+The examples use Python 3.12. If your repository uses a different Python
+version, adjust the interpreter and all `py312-` package names together.
 
-The FreeBSD source tree ***must*** be located at `$SRC_BASE` (`/usr/src` by default) to build from git.
+### Binary package
 
-- `pkg install python3 git-lite lang/cython3 devel/py-pip`
-- `git clone https://github.com/freebsd/iocage`
-- `make install` as root
+Find the available package with `pkg search -S name -x '^py[0-9]+-iocage$'`.
+For example, if the result is `py312-iocage`, run `pkg install py312-iocage`.
 
-To install subsequent updates: run `make install` as root.
+### GitHub
 
-### Ports:
+```sh
+pkg install git python312 py312-pip py312-netifaces py312-jsonschema
+git clone https://github.com/freebsd/iocage
+cd iocage
+python3.12 -m pip install .
+```
 
-- Build the port as follows: `cd /usr/ports/sysutils/iocage/ ; make install clean`
+After updating your checkout, rerun `python3.12 -m pip install .` from the
+repository root.
 
-### Pkg:
+### Ports
 
-- It is possible to install pre-built packages using pkg(8) if you are using FreeBSD 10 or above: `pkg install sysutils/iocage`
+```sh
+cd /usr/ports/sysutils/iocage
+make BUILD_ALL_PYTHON_FLAVORS=yes FLAVOR=py312 install clean
+```
 
 #### Upgrading from `iocage_legacy`:
 
@@ -118,7 +125,9 @@ To see a list of commands available to you now, type `iocage` outside the jail.
 
 ### REQUIREMENTS
 
-- FreeBSD 11.4-RELEASE amd64 and higher or HardenedBSD/TrueOS
+- A release supported by the
+  [FreeBSD Security Team](https://www.freebsd.org/security/#sup), or a
+  derivative providing the same jail and ZFS interfaces
 - ZFS file system
 - Python 3.11.4+
 - UTF-8 locale (place into your ~/.login_conf):
@@ -130,13 +139,10 @@ me:\
         :setenv=LC_COLLATE=C:
 ```
 
-### Optional
+### Kernel support
 
-- Kernel compiled with:
-
-        # This is optional and only needed if you need VNET
-
-        options         VIMAGE # VNET/Vimage support
+FreeBSD GENERIC kernels include VNET support. Custom kernels need
+`options VIMAGE` to run VNET jails.
 
 ### Helpful Considerations
 

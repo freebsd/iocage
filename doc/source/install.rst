@@ -4,52 +4,47 @@
 Install iocage
 ==============
 
-iocage is a jail and container manager merging some of the best features
-and technologies from the FreeBSD operating system. It is geared for
-ease of use with simple command syntax. Visit the
-`iocage github <https://github.com/freebsd/iocage>`_ for more information.
+Choose one installation method and run the installation commands as root.
+The examples use Python 3.12. If your repository uses a different Python
+version, adjust the interpreter and all ``py312-`` package names together.
 
 Using binary packages
 +++++++++++++++++++++
 
-To install using binary packages on a FreeBSD system, run:
+Find the iocage package in your configured FreeBSD repositories.
 
-:samp:`sudo pkg install py311-iocage`
+.. code-block:: sh
 
-Using github
+   pkg search -S name -x '^py[0-9]+-iocage$'
+
+If the result is ``py312-iocage``, install it with ``pkg install py312-iocage``.
+
+Using GitHub
 ++++++++++++
 
-If installing from github, the FreeBSD source tree **must** be located
-at :samp:`$SRC_BASE` ( :samp:`/usr/src` by default).
+Install the matching Python packages, then install iocage from the checkout.
+The project declares its runtime dependencies in :file:`pyproject.toml`.
 
-To install from github, run these commands:
+.. code-block:: sh
 
-:samp:`pkg install python git-lite py311-cython py311-libzfs py311-pip`
+   pkg install git python312 py312-pip py312-netifaces py312-jsonschema
+   git clone https://github.com/freebsd/iocage
+   cd iocage
+   python3.12 -m pip install .
 
-:samp:`git clone https://github.com/freebsd/iocage`
+After updating your checkout, rerun ``python3.12 -m pip install .`` from the
+repository root.
 
-:samp:`make install` as root.
+Building from ports
++++++++++++++++++++
 
-.. tip:: To install subsequent updates run: :samp:`make install` as
-   root.
+The FreeBSD port is ``sysutils/iocage``. To build the Python 3.12 flavor,
+run these commands in a local ports tree.
 
-Using pkg(8)
-++++++++++++
+.. code-block:: sh
 
-It is possible to install pre-build packages using pkg(8) if using
-FreeBSD 10 or above.
-
-To install using pkg(8), run:
-
-:samp:`sudo pkg install py311-iocage`
-
-Building Ports
-++++++++++++++
-
-iocage is in the FreeBSD ports tree as sysutils/py-iocage.
-
-Build the ports:
-:samp:`cd /usr/ports/sysutils/iocage/ ; make install clean`
+   cd /usr/ports/sysutils/iocage
+   make BUILD_ALL_PYTHON_FLAVORS=yes FLAVOR=py312 install clean
 
 Upgrading from :samp:`iocage_legacy`
 ++++++++++++++++++++++++++++++++++++
@@ -57,7 +52,7 @@ Upgrading from :samp:`iocage_legacy`
 This repository replaces :samp:`iocage_legacy` .
 To upgrade to the current version:
 
-1. Stop the jails ( :samp:`Service iocage stop; iocage stop ALL`)
+1. Stop the jails ( :samp:`service iocage stop; iocage stop ALL`)
 #. Back up your data.
 #. Remove the old :samp:`iocage` package if it is installed
    ( :samp:`pkg delete iocage`)
@@ -91,7 +86,7 @@ Copy Old Data
 -------------
 
 Before data can be copied, another symlink must be created in the root
-directory. Ezjail relies on symlinks to utlilize the basejail system,
+directory. Ezjail relies on symlinks to utilize the basejail system,
 however when looking in an existing jail, it’s symlinked to the root.
 
 ::
@@ -127,18 +122,19 @@ Release
 ~~~~~~~
 
 The release info can be found in the old basejail files via the
-``freebsd-update`` executable.
+``freebsd-version`` executable.
 
 ::
 
     $ grep USERLAND_VERSION= /usr/jails/basejail/bin/freebsd-version
-    USERLAND_VERSION="11.1-RELEASE-p6"
+    USERLAND_VERSION="15.2-RELEASE-p1"
 
-This value goes into the “release” line of ``config.json``
+Copy the full detected value, including any patch suffix, into the
+``release`` field of ``config.json``:
 
 ::
 
-    "release": "11.1-RELEASE-p6",
+    "release": "15.2-RELEASE-p1",
 
 IP Address
 ~~~~~~~~~~

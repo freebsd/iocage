@@ -617,6 +617,29 @@ def test_outbound_only_jail_blocks_global_nat_changes(active_jails, pf_policy):
         )
 
 
+def test_stop_without_matching_nat_state_skips_inventory(active_jails):
+    # The same name can belong to a previous instance.
+    (nat.RUNTIME / 'pf.json').write_text('{"ioc-web": {"jid": "1"}}')
+    with mock.patch.object(common, 'get_active_jails') as inventory:
+        nat.prepare_stop('ioc-web', 2)
+        with nat.removing('ioc-web', 2):
+            pass
+        inventory.assert_not_called()
+
+
+def test_stop_withdraws_forward_if_jail_exits_during_hook(
+    active_jails, pf_policy
+):
+    active_jails['ioc-web'] = {'jid': 1}
+    nat.apply('ioc-web', '172.16.0.2', 'em0', 'tcp(80:443)', 'pf')
+    nat.prepare_stop('ioc-web', 1)
+    del active_jails['ioc-web']
+
+    with nat.removing('ioc-web', 1):
+        assert 'port = 443' not in pf_policy['anchor']
+    assert json.loads((nat.RUNTIME / 'pf.json').read_text()) == {}
+
+
 def test_port_reservations_belong_to_the_jid(active_jails, pf_policy):
     active_jails['ioc-web'] = {'jid': 1}
     nat.apply('ioc-web', '172.16.0.2', 'em0', 'tcp(80:443)', 'pf')

@@ -118,8 +118,7 @@ class IOCage:
     def reset_cache():
         cache.reset()
 
-    def __all__(self, jail_order, action, ignore_exception=False,
-                force=False):
+    def __all__(self, jail_order, action, ignore_exception=False):
         # So we can properly start these.
         self._all = False
 
@@ -130,7 +129,7 @@ class IOCage:
             status, jid = self.list("jid", uuid=uuid)
 
             if action == 'stop':
-                self.stop(j, force=force, ignore_exception=ignore_exception)
+                self.stop(j, ignore_exception=ignore_exception)
             elif action == 'start':
                 if not status:
                     err, msg = self.start(j, ignore_exception=True)
@@ -153,7 +152,7 @@ class IOCage:
                         _callback=self.callback, silent=self.silent
                     )
 
-    def __jail_order__(self, action, ignore_exception=False, force=False):
+    def __jail_order__(self, action, ignore_exception=False):
         """Helper to gather lists of all the jails by order and boot order."""
         jail_order = {}
         boot_order = {}
@@ -185,11 +184,11 @@ class IOCage:
                     reverse=_reverse))
 
         if self.rc:
-            self.__rc__(boot_order, action, ignore_exception, force)
+            self.__rc__(boot_order, action, ignore_exception)
         elif self._all:
-            self.__all__(jail_order, action, ignore_exception, force)
+            self.__all__(jail_order, action, ignore_exception)
 
-    def __rc__(self, boot_order, action, ignore_exception=False, force=False):
+    def __rc__(self, boot_order, action, ignore_exception=False):
         """Helper to start all jails with boot=on"""
         # So we can properly start these.
         self.rc = False
@@ -212,7 +211,7 @@ class IOCage:
                         _callback=self.callback, silent=self.silent
                     )
 
-                    self.stop(j, force=force, ignore_exception=ignore_exception)
+                    self.stop(j, ignore_exception=ignore_exception)
                 else:
                     message = f"{uuid} is not running!"
                     ioc_common.logit(
@@ -1941,9 +1940,7 @@ class IOCage:
 
         if self.rc or self._all:
             if not jail:
-                self.__jail_order__(
-                    "stop", ignore_exception=ignore_exception, force=force
-                )
+                self.__jail_order__("stop", ignore_exception=ignore_exception)
         else:
             uuid, path = self.__check_jail_existence__()
             ioc_stop.IOCStop(
@@ -1985,27 +1982,24 @@ class IOCage:
             def operate(name):
                 with ioc_common.jail_logging(name):
                     worker = records[name]['worker']
-                    status, _ = worker.list('jid', uuid=name)
-
-                    if status == starting:
-                        return
-
                     if starting:
-                        # The coordinator already satisfied the dependencies.
-                        error, message = worker.__start_jail__(
-                            name, start_dependencies=False,
-                            used_ips=reserved_ips,
-                            reserved_ports=reserved_ports.get(name)
-                        )
-
-                        if error:
-                            raise RuntimeError(message)
+                        try:
+                            error, message = worker.__start_jail__(
+                                name, start_dependencies=False,
+                                used_ips=reserved_ips,
+                                reserved_ports=reserved_ports.get(name)
+                            )
+                            if error:
+                                raise RuntimeError(message)
+                        except ioc_exceptions.JailRunning:
+                            # It started after preflight. Verify it below.
+                            pass
                     else:
                         worker.stop(force=force)
 
                     # Some lifecycle failures return early instead of raising.
                     # Confirm the final state before satisfying dependents.
-                    status, _ = worker.list('jid', uuid=name)
+                    status, _ = ioc_list.IOCList.list_get_jid(name)
 
                     if status != starting:
                         raise RuntimeError(f'Jail did not {action}')

@@ -117,8 +117,8 @@ To see a list of commands available to you now, type `iocage` outside the jail.
 
 Use `iocage start --parallel ALL` or `iocage stop --parallel ALL` to run
 same-priority jails concurrently. Add `--jobs N` to limit concurrency.
-[Parallel operation and branch testing](doc/source/parallel-start-stop.rst)
-explains dependency rules, boot settings, and a FreeBSD installation trial.
+See [Parallel start and stop](doc/source/parallel-start-stop.rst) for
+dependency rules, failure handling, and boot settings.
 
 ----
 

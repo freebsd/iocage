@@ -81,6 +81,20 @@ class IOCStop(object):
             return
 
         ioc_nat.prepare_stop(f'ioc-{self.uuid}', self.jid)
+        # Stop hooks can make the jail disappear. The configured ruleset
+        # is the source for its private copy and must never be deleted.
+        devfs_ruleset = lookup_error = None
+        if self.cleanup_devfs:
+            try:
+                devfs_ruleset = su.check_output(
+                    ['jls', '-j', self.jid, 'devfs_ruleset'],
+                    stderr=su.PIPE, text=True
+                ).strip()
+            except (OSError, su.CalledProcessError) as error:
+                detail = getattr(error, 'stderr', None) or str(error)
+                lookup_error = (f'Could not read devfs ruleset for jail '
+                                f'{self.jid}: {detail.strip()}')
+
         msg = f"* Stopping {self.uuid}"
         iocage_lib.ioc_common.logit({
             "level": "INFO",
@@ -232,12 +246,12 @@ class IOCStop(object):
         removed = False
         try:
             with ioc_nat.removing(f'ioc-{self.uuid}', self.jid):
-                devfs_error = self._remove_jail()
+                devfs_error = self._remove_jail(devfs_ruleset)
                 removed = True
         finally:
             # Finish unmounting even if the final PF state sweep fails.
             if removed:
-                self._poststop(devfs_error)
+                self._poststop(lookup_error or devfs_error)
 
     def _poststop(self, devfs_error):
         poststop_success, poststop_error = iocage_lib.ioc_common.runscript(
@@ -284,7 +298,7 @@ class IOCStop(object):
                 'level': 'EXCEPTION', 'message': devfs_error
             }, _callback=self.callback, silent=self.silent)
 
-    def _remove_jail(self):
+    def _remove_jail(self, devfs_ruleset):
         """Tear down networking and remove the jail before its poststop hook."""
         ip4_addr = self.conf["ip4_addr"]
         ip6_addr = self.conf["ip6_addr"]
@@ -351,8 +365,8 @@ class IOCStop(object):
         # A failed jail -c still owns its reservation and releases it after
         # this stop. Deleting it twice could remove a parallel start's set.
         devfs_error = None
-        if self.cleanup_devfs:
-            devfs_error = self._remove_devfs_ruleset()
+        if devfs_ruleset:
+            devfs_error = self._remove_devfs_ruleset(devfs_ruleset)
 
         # Build up a jail stop command.
         cmd = ['jail', '-q']
@@ -406,9 +420,7 @@ class IOCStop(object):
                     pass
         return devfs_error
 
-    def _remove_devfs_ruleset(self):
-        ruleset = iocage_lib.ioc_json.IOCJson(
-            self.path, suppress_log=True).json_get_value('devfs_ruleset')
+    def _remove_devfs_ruleset(self, ruleset):
         # Finish stopping and unmounting even if the kernel rejects cleanup.
         try:
             with iocage_lib.ioc_common.devfs_ruleset_lock():

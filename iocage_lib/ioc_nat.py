@@ -82,6 +82,23 @@ def apply(name, configured_address, interface, forwards, backend):
             undo.pop_all()
 
 
+def _stop_records(name, jid):
+    """Under the NAT lock, query live jails only for a matching owner."""
+    active = None
+    for backend in BACKENDS:
+        saved = _read_records(backend)
+        if name not in saved or saved[name]['jid'] != str(jid):
+            continue
+
+        if active is None:
+            active = common.get_active_jails()
+        # A shutdown hook may have ended this JID. Its installed forwards
+        # still need to be withdrawn alongside updates to the live peers.
+        remaining = _live(saved, active)
+        remaining.pop(name, None)
+        yield backend, saved, remaining, saved[name]
+
+
 def prepare_stop(name, jid):
     """Check firewall ownership before shutdown hooks can change the jail.
 
@@ -89,12 +106,8 @@ def prepare_stop(name, jid):
     again under the lock when it actually withdraws the forwards.
     """
     with _lock():
-        active = common.get_active_jails()
-        for backend, module in BACKENDS.items():
-            saved = _read_records(backend)
-            remaining = _live(saved, active)
-            record = remaining.pop(name, None)
-            if record and record['jid'] == str(jid) and _module_loaded(module):
+        for backend, saved, remaining, _ in _stop_records(name, jid):
+            if _module_loaded(BACKENDS[backend]):
                 apply_rules = _apply_ipfw if backend == 'ipfw' else _apply_pf
                 apply_rules(saved, remaining, undo=None, stopping=True)
 
@@ -107,20 +120,15 @@ def removing(name, jid):
     restoring the old forwards is safe only while this JID owns the address.
     """
     with _lock(), contextlib.ExitStack() as undo:
-        active = common.get_active_jails()
         addresses = set()
         pf_address = None
 
-        for backend in BACKENDS:
-            saved = _read_records(backend)
-            records = _live(saved, active)
-            if name in records and records[name]['jid'] == str(jid):
-                address = records.pop(name)['address']
-                addresses.add(address)
-                _replace(backend, saved, records, undo,
-                         removing_address=address)
-                if backend == 'pf':
-                    pf_address = address
+        for backend, saved, remaining, record in _stop_records(name, jid):
+            address = record['address']
+            addresses.add(address)
+            _replace(backend, saved, remaining, undo, removing_address=address)
+            if backend == 'pf':
+                pf_address = address
 
         if addresses:
             restore = False

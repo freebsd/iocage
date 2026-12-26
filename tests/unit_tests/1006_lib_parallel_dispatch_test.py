@@ -23,9 +23,7 @@
 # POSSIBILITY OF SUCH DAMAGE.
 
 """Exercise real dispatch against an in-memory host and lifecycle hooks."""
-import importlib.util
 import logging
-import pathlib
 import subprocess
 import threading
 import time
@@ -37,6 +35,8 @@ import pytest
 
 from click.testing import CliRunner
 
+from iocage_cli.start import cli as start_cli
+from iocage_cli.stop import cli as stop_cli
 import iocage_lib.ioc_common as common
 import iocage_lib.iocage as ioc
 
@@ -58,17 +58,6 @@ def host(monkeypatch):
         }
         running[name] = up
 
-    def initialize(self, jail=None, rc=False, callback=None, silent=False,
-                   **kwargs):
-        self.jail = jail
-        self.rc = rc
-        self.callback = callback
-        self.silent = silent
-        self.is_depend = False
-        self.skip_jails = kwargs.get('skip_jails', False)
-        self.jails = {name: name for name in configs}
-        self._all = bool(jail and 'ALL' in jail)
-
     def resolve(self):
         matches = [name for name in configs if name.startswith(self.jail)]
 
@@ -78,8 +67,10 @@ def host(monkeypatch):
         return matches[0], matches[0]
 
     class Json:
+        pool = 'tank'
+        iocroot = '/tank/iocage'
 
-        def __init__(self, path, **kwargs):
+        def __init__(self, path=None, **kwargs):
             self.path = path
 
         def json_get_value(self, key):
@@ -106,21 +97,24 @@ def host(monkeypatch):
                      _callback=callback, silent=silent)
         running[name] = False
 
-    def list_jails(self, kind, uuid=None):
-        if kind == 'uuid':
-            return {name: name for name in configs}
+    def list_jails(self):
+        assert self.list_type == 'uuid'
+        return {name: name for name in configs}
 
-        assert kind == 'jid'
-        return running[uuid], '1'
+    def lookup(command, **kwargs):
+        _, _, name, _ = command
+        if name not in common.get_active_jails():
+            raise subprocess.CalledProcessError(1, command)
+        return '1\n'
 
     monkeypatch.setattr(common, 'INTERACTIVE', False)
     monkeypatch.setattr(common, 'get_active_jails', lambda: {
         f"ioc-{name.replace('.', '_')}": {'jid': 1}
         for name, up in running.items() if up
     })
-    monkeypatch.setattr(ioc.IOCage, '__init__', initialize)
+    monkeypatch.setattr(common, 'checkoutput', lookup)
     monkeypatch.setattr(ioc.IOCage, '__check_jail_existence__', resolve)
-    monkeypatch.setattr(ioc.IOCage, 'list', list_jails)
+    monkeypatch.setattr(ioc.ioc_list.IOCList, 'list_datasets', list_jails)
     monkeypatch.setattr(ioc.ioc_json, 'IOCJson', Json)
     monkeypatch.setattr(ioc.ioc_start, 'IOCStart', start)
     monkeypatch.setattr(ioc.ioc_stop, 'IOCStop', stop)
@@ -196,8 +190,6 @@ def test_stop_fails_when_kernel_state_is_unknown(host, monkeypatch, stage):
 
     monkeypatch.setattr(common, 'get_active_jails', inventory)
     monkeypatch.setattr(common, 'checkoutput', lookup)
-    monkeypatch.setattr(ioc.IOCage, 'list', lambda self, kind, uuid:
-                        ioc.ioc_list.IOCList.list_get_jid(uuid))
     monkeypatch.setattr(ioc.ioc_stop, 'IOCStop', lambda name, *args, **kwargs:
                         stop_attempts.append(name))
     with pytest.raises(RuntimeError, match='jls'):
@@ -222,22 +214,42 @@ def test_failed_named_jid_lookup_uses_checked_inventory(host, monkeypatch, up):
 
 @pytest.mark.parametrize('rc', [False, True])
 @pytest.mark.parametrize('parallel', [False, True])
-def test_force_reaches_every_bulk_stop(host, rc, parallel):
+def test_bulk_force_only_applies_in_parallel_mode(host, rc, parallel):
     host.add('a', boot=True, up=True)
     host.add('b', boot=True, up=True)
     ioc.IOCage(jail=None if rc else 'ALL', rc=rc).stop(
         parallel=parallel, force=True
     )
-    assert len(host.calls) == 2
-    assert all(call[2]['force'] for call in host.calls)
+    # Sequential ALL and --rc keep their existing stop behavior.
+    assert [call[2]['force'] for call in host.calls] == [parallel, parallel]
+
+
+def test_sequential_force_reaches_the_named_jail(host):
+    host.add('web', up=True)
+    host.add('db', up=True)
+    ioc.IOCage(jail='web').stop(force=True)
+    assert [name for _, name, _ in host.calls] == ['web']
+    assert host.calls[0][2]['force']
 
 
 def test_parallel_stop_handles_name_containing_all(host):
     host.add('SMALL', up=True)
     host.add('other', up=True)
-    ioc.IOCage().stop(parallel=True, jails=['SMALL'])
+    ioc.IOCage().stop(parallel=True, jails=['SMALL'], force=True)
     assert [call[1] for call in host.calls] == ['SMALL']
+    assert host.calls[0][2]['force']
     assert host.running['other']
+
+
+def test_parallel_start_accepts_a_jail_started_after_preflight(host):
+    host.add('db')
+
+    def already_running():
+        host.running['db'] = True
+        raise ioc.ioc_exceptions.JailRunning('db is already running')
+
+    host.hooks['db'] = already_running
+    assert ioc.IOCage(jail='db').start(parallel=True) == {}
 
 
 @pytest.mark.parametrize('action', ['start', 'stop'])
@@ -328,7 +340,7 @@ def test_cli_worker_errors_keep_their_message_and_identity(
         common.logit({'level': 'EXCEPTION', 'message': message})
 
     host.hooks['a'] = fail
-    result = CliRunner().invoke(load_cli('start'), ['--parallel', 'ALL'])
+    result = CliRunner().invoke(start_cli, ['--parallel', 'ALL'])
     assert result.exit_code == 1
     assert [call[1] for call in host.calls] == ['a']
     assert 'a: hook failed' in caplog.text
@@ -521,25 +533,12 @@ def test_bulk_start_skips_templates(host, rc):
 
 @pytest.mark.parametrize('action', ['start', 'stop'])
 @pytest.mark.parametrize('rc', [False, True])
-def test_bulk_selection_can_load_a_skipped_inventory(
-    host, monkeypatch, action, rc
-):
+def test_bulk_selection_can_load_a_skipped_inventory(host, action, rc):
     host.add('a', boot=True, up=action == 'stop')
     parent = ioc.IOCage(jail=None if rc else 'ALL', rc=rc, skip_jails=True)
-    del parent.jails  # Match the real constructor's lazy-inventory path.
-    list_jail = ioc.IOCage.list
-    inventories = []
-
-    def list_host(self, kind, **kwargs):
-        if kind == 'uuid':
-            inventories.append(kind)
-            return {name: name for name in host.configs}
-
-        return list_jail(self, kind, **kwargs)
-
-    monkeypatch.setattr(ioc.IOCage, 'list', list_host)
-    assert getattr(parent, action)(parallel=True) == {}
-    assert inventories == ['uuid']
+    with mock.patch.object(parent, 'list', wraps=parent.list) as listing:
+        assert getattr(parent, action)(parallel=True) == {}
+    listing.assert_called_once_with('uuid')
     assert len(host.calls) == 1
     assert host.running['a'] == (action == 'start')
 
@@ -568,15 +567,7 @@ def test_sequential_named_jail_keeps_existing_path(host, action):
     assert host.running['a'] == (action == 'start')
 
 
-def load_cli(action):
-    path = pathlib.Path(__file__).parents[2] / 'iocage_cli' / f'{action}.py'
-    spec = importlib.util.spec_from_file_location(f'test_cli_{action}', path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module.cli
-
-
-@pytest.mark.parametrize('action', ['start', 'stop'])
+@pytest.mark.parametrize('command', [start_cli, stop_cli])
 @pytest.mark.parametrize('arguments', [
     ['--jobs', '2', 'a'],
     ['--parallel', '--jobs', '0', 'a'],
@@ -584,19 +575,19 @@ def load_cli(action):
     ['--parallel', 'ALL', 'a'],
     ['--parallel', '--rc', 'a']
 ])
-def test_cli_rejects_invalid_combinations(host, action, arguments):
-    result = CliRunner().invoke(load_cli(action), arguments)
+def test_cli_rejects_invalid_combinations(host, command, arguments):
+    result = CliRunner().invoke(command, arguments)
     assert result.exit_code == 2
     assert host.calls == []
 
 
-@pytest.mark.parametrize('action', ['start', 'stop'])
-def test_cli_parallel_dispatch(host, action):
-    host.add('a', up=action == 'stop')
-    host.add('b', up=action == 'stop')
+@pytest.mark.parametrize('command', [start_cli, stop_cli])
+def test_cli_parallel_dispatch(host, command):
+    host.add('a', up=command.name == 'stop')
+    host.add('b', up=command.name == 'stop')
     result = CliRunner().invoke(
-        load_cli(action), ['--parallel', '--jobs', '1', 'b', 'a']
+        command, ['--parallel', '--jobs', '1', 'b', 'a']
     )
     assert result.exit_code == 0, result.exception
     assert len(host.calls) == 2
-    assert all(state == (action == 'start') for state in host.running.values())
+    assert all(up == (command.name == 'start') for up in host.running.values())

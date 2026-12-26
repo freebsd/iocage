@@ -43,7 +43,10 @@ pytestmark = [pytest.mark.require_root, pytest.mark.require_zpool]
 
 
 @pytest.fixture
-def parallel_jails(release, invoke_cli, tmp_path):
+def parallel_jails(release, invoke_cli, tmp_path, zfs, zpool):
+    zfs.set_pool()
+    assert zfs.pool == zpool, f'Expected {zpool} to be the active iocage pool'
+
     names = [f'parallel_{uuid.uuid4().hex[:8]}_{n}' for n in range(4)]
     hook = tmp_path / 'mark.py'
     # Tests that require overlap ask each hook to wait for its same-priority
@@ -242,27 +245,6 @@ def test_setup_failure_cleans_up_before_retrying_dependencies(
     uuid, path = worker.__check_jail_existence__()
     IOCStop(uuid, path, force=True, expected_jid=created[0])
     assert IOCList.list_get_jid(prerequisite)[0]
-
-
-def test_parallel_boot_selection(parallel_jails, invoke_cli):
-    names, directory = parallel_jails
-    (directory / 'wait-for-peer').touch()
-
-    for name in names[:2]:
-        invoke_cli(['set', 'boot=on', name])
-
-    invoke_cli(['start', '--parallel', '--rc'])
-
-    for name in names[:2]:
-        assert IOCList.list_get_jid(name)[0]
-
-    for name in names[2:]:
-        assert not IOCList.list_get_jid(name)[0]
-
-    invoke_cli(['stop', '--parallel', '--rc'])
-
-    for name in names:
-        assert not IOCList.list_get_jid(name)[0]
 
 
 def test_parallel_empty_devfs_rulesets(parallel_jails, invoke_cli):

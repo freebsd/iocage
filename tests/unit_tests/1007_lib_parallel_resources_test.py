@@ -173,42 +173,76 @@ def test_start_failure_rolls_back_only_its_own_jid(
         cleanup.assert_not_called()
 
 
-@pytest.mark.parametrize('failed', ['showsets', 'delset', 'pfctl'])
-def test_stop_reports_cleanup_failure_after_unmounts(monkeypatch, tmp_path,
-                                                     failed):
+@pytest.fixture
+def stopping_jail(monkeypatch, tmp_path):
     jail = object.__new__(stop.IOCStop)
     jail.uuid, jail.path, jail.jid = 'alpha', str(tmp_path), '1'
     jail.force, jail.status, jail.expected_jid = True, True, None
     jail.cleanup_devfs = True
+    monkeypatch.setattr(stop, 'Path', lambda path: tmp_path / 'jail.conf')
     monkeypatch.setattr(nat, 'RUNTIME', tmp_path / 'nat')
     monkeypatch.setattr(common, 'get_active_jails', lambda: {})
     jail.conf = dict(ip4_addr='none', ip6_addr='none', dhcp=0, vnet=0, nat=0,
                      exec_fib='0', exec_poststop='/usr/bin/true')
     jail.silent, jail.callback = True, None
     monkeypatch.setattr(common, 'DEVFS_LOCK_PATH', str(tmp_path / 'lock'))
-    monkeypatch.setattr(common, 'runscript', lambda *args: ('', None))
+    monkeypatch.setattr(common, 'runscript',
+                        mock.Mock(return_value=('', None)))
     json_lib = stop.iocage_lib.ioc_json
-    config = mock.Mock()
-    config.json_get_value.return_value = '1000'
-    monkeypatch.setattr(json_lib, 'IOCJson', mock.Mock(return_value=config))
     rctl = mock.Mock()
     rctl.rctl_rules_exist.return_value = False
     monkeypatch.setattr(json_lib, 'IOCRCTL', mock.Mock(return_value=rctl))
     monkeypatch.setattr(json_lib, 'JailRuntimeConfiguration',
                         mock.Mock(return_value=mock.Mock(data={})))
+    process = mock.Mock(returncode=0)
+    process.communicate.return_value = (b'', b'')
+    monkeypatch.setattr(stop.su, 'Popen', mock.Mock(return_value=process))
+    monkeypatch.setattr(nat, '_module_loaded', lambda name: False)
+    return jail
 
+
+def test_stop_captures_live_ruleset_before_hooks(monkeypatch, tmp_path,
+                                                 stopping_jail):
+    jail = stopping_jail
+    jail.force = False
+    jail.iocroot = str(tmp_path)
+    (tmp_path / 'log').mkdir()
+    jail.conf.update(exec_prestop='prestop', exec_stop='stop', jail_zfs=0,
+                     devfs_ruleset='42')
+    monkeypatch.setattr(stop.iocage_lib.ioc_exec, 'SilentExec',
+                        mock.Mock(return_value=mock.Mock(stdout='')))
+
+    def lookup(command, **kwargs):
+        if command == ['devfs', 'rule', 'showsets']:
+            return '42\n1000\n'
+        assert command == ['jls', '-j', jail.jid, 'devfs_ruleset']
+        common.runscript.assert_not_called()
+        return '1000\n'
+
+    monkeypatch.setattr(stop.su, 'check_output', lookup)
+    delete = mock.Mock()
+    monkeypatch.setattr(stop.su, 'run', delete)
+    jail.__stop_jail__()
+    delete.assert_called_once_with(
+        ['devfs', 'rule', '-s', '1000', 'delset'],
+        capture_output=True, text=True, check=True
+    )
+
+
+@pytest.mark.parametrize('failed', ['devfs_ruleset', 'showsets', 'delset',
+                                    'pfctl'])
+def test_stop_reports_cleanup_failure_after_unmounts(
+    monkeypatch, stopping_jail, failed
+):
     def devfs(command, **kwargs):
+        if failed == 'devfs_ruleset':
+            assert command[0] == 'jls'
         if command[-1] == failed:
             raise subprocess.CalledProcessError(1, command, stderr='busy')
         return '1000\n'
 
     monkeypatch.setattr(stop.su, 'check_output', devfs)
     monkeypatch.setattr(stop.su, 'run', devfs)
-    process = mock.Mock(returncode=0)
-    process.communicate.return_value = (b'', b'')
-    popen = mock.Mock(return_value=process)
-    monkeypatch.setattr(stop.su, 'Popen', popen)
-    monkeypatch.setattr(nat, '_module_loaded', lambda name: False)
     if failed == 'pfctl':
         nat.running_ports()
         path = nat.RUNTIME / 'pf.json'
@@ -224,11 +258,13 @@ def test_stop_reports_cleanup_failure_after_unmounts(monkeypatch, tmp_path,
         monkeypatch.setattr(nat, '_clear_pf_states',
                             mock.Mock(side_effect=[None, error]))
         expected = pytest.raises(subprocess.CalledProcessError, match='pfctl')
+    elif failed == 'devfs_ruleset':
+        expected = pytest.raises(RuntimeError, match='ruleset for jail 1')
     else:
         expected = pytest.raises(RuntimeError, match='devfs ruleset 1000')
     with expected:
-        stop.IOCStop.__stop_jail__(jail)
-    commands = [call.args[0][0] for call in popen.call_args_list]
+        stopping_jail.__stop_jail__()
+    commands = [call.args[0][0] for call in stop.su.Popen.call_args_list]
     assert commands == ['jail'] + ['umount'] * 5
     if failed == 'pfctl':
         assert path.read_text() == '{}'

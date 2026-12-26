@@ -944,6 +944,23 @@ class IOCFetch:
         else:
             fetch_name = f"{mount_root}/usr/sbin/freebsd-update"
 
+        def update_failed(command, output):
+            # Name what failed, then add the output not logged yet: fetch
+            # and install log their standard output, where freebsd-update
+            # reports its errors, as they run.
+            message = f'Failed to update {uuid if cli else self.release}:' \
+                f' freebsd-update {command} failed.'
+            if output.strip():
+                message += '\n' + output.decode(errors='replace').rstrip()
+            iocage_lib.ioc_common.logit(
+                {
+                    'level': 'EXCEPTION',
+                    'message': message
+                },
+                _callback=self.callback,
+                silent=self.silent
+            )
+
         fetch_cmd = [
             fetch_name, "-b", mount_root, "-d",
             f"{mount_root}/var/db/freebsd-update/", "-f",
@@ -963,41 +980,52 @@ class IOCFetch:
                     _exec, callback=self.callback)
             except iocage_lib.ioc_exceptions.CommandFailed as e:
                 su.Popen(['umount', f'{mount_root}/dev']).communicate()
+                update_failed('fetch', b''.join(filter(None, e.message)))
+
+        # "freebsd-update install" exits with an error when the fetch found
+        # no updates, and "freebsd-update updatesready" exits with status 2.
+        updatesready_cmd = [
+            fetch_name, "-b", mount_root, "-d",
+            f"{mount_root}/var/db/freebsd-update/", "-f",
+            f"{mount_root}/etc/freebsd-update.conf", "updatesready"
+        ]
+
+        try:
+            updatesready = su.run(
+                updatesready_cmd, stdout=su.PIPE, stderr=su.STDOUT,
+                env=fetch_env
+            )
+            if updatesready.returncode == 2:
                 iocage_lib.ioc_common.logit(
                     {
-                        'level': 'EXCEPTION',
-                        'message': b''.join(e.message)
+                        'level': 'INFO',
+                        'message': 'No updates to install.'
                     },
                     _callback=self.callback,
                     silent=self.silent
                 )
-
-        try:
-            fetch_install_cmd = [
-                fetch_name, "-b", mount_root, "-d",
-                f"{mount_root}/var/db/freebsd-update/", "-f",
-                f"{mount_root}/etc/freebsd-update.conf", "install"
-            ]
-            with iocage_lib.ioc_exec.IOCExec(
-                fetch_install_cmd,
-                f"{self.iocroot}/jails/{uuid}",
-                uuid=uuid,
-                unjailed=True,
-                callback=self.callback,
-                su_env=fetch_env
-            ) as _exec:
-                try:
-                    iocage_lib.ioc_common.consume_and_log(
-                        _exec, callback=self.callback)
-                except iocage_lib.ioc_exceptions.CommandFailed as e:
-                    iocage_lib.ioc_common.logit(
-                        {
-                            'level': 'EXCEPTION',
-                            'message': b''.join(e.message)
-                        },
-                        _callback=self.callback,
-                        silent=self.silent
-                    )
+            elif updatesready.returncode != 0:
+                update_failed('updatesready', updatesready.stdout)
+            else:
+                fetch_install_cmd = [
+                    fetch_name, "-b", mount_root, "-d",
+                    f"{mount_root}/var/db/freebsd-update/", "-f",
+                    f"{mount_root}/etc/freebsd-update.conf", "install"
+                ]
+                with iocage_lib.ioc_exec.IOCExec(
+                    fetch_install_cmd,
+                    f"{self.iocroot}/jails/{uuid}",
+                    uuid=uuid,
+                    unjailed=True,
+                    callback=self.callback,
+                    su_env=fetch_env
+                ) as _exec:
+                    try:
+                        iocage_lib.ioc_common.consume_and_log(
+                            _exec, callback=self.callback)
+                    except iocage_lib.ioc_exceptions.CommandFailed as e:
+                        update_failed(
+                            'install', b''.join(filter(None, e.message)))
 
         finally:
             su.Popen(['umount', f'{mount_root}/dev']).communicate()
